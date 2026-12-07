@@ -1,7 +1,7 @@
 # 80. GitHub 업로드 점검 (homefarm A·B·C·D)
 
 날짜: 2026-12-07 · 프롬프트: `prompts/CLI_PROMPT_CLEVER_FARM_GITHUB_PRIVATE_REPOS_CODE_ONLY_DATA_SEPARATE_2026-12-07.md`
-상태: **점검 끝, 주인 답 기다리는 중.** 아직 아무것도 올리지 않았고, 폴더도 바꾸지 않았습니다.
+상태: **올림 끝 (2026-12-07).** 결과는 맨 아래 §7.
 
 주인이 대화로 정한 것 (2026-12-07): 올릴 곳은 **`https://github.com/fish-444/clever-farm`** 하나.
 그 안을 **clever-garden** (A + B) 와 **clever-green** (C + D) 두 갈래로 나눈다.
@@ -130,3 +130,29 @@ clever-farm/
 2. 기록: 유지(subtree, 추천) / 새로 시작
 3. 커밋 안 된 작업(A 51, B 30, D 작업 브랜치): 커밋·합친 뒤 올림 / 지금 커밋된 것만
 4. 데이터 보관 장소: A / B / C / 나중에 ("위치 정하는 중"으로 적음)
+
+## 7. 결과 (2026-12-07)
+
+주인 답: 폴더 두 개 / **새로 시작** / 커밋 안 된 작업은 커밋·합친 뒤 올림 / 데이터 장소는 나중에.
+
+한 일:
+
+1. A: 커밋 `f635957` (step1 브랜치, 56개). B: 커밋 `bda7676` (47개). D: 작업 브랜치에 `1cf2fc9` 커밋 후 main 에 합침(빨리 감기), 프롬프트 7개 `1f7feb8`, 이 문서와 D75 `1c1b4e7`. C 는 git 없이 그대로.
+2. 업로드용 사본 `C:\homefarm_data\clever-farm\` (OneDrive 밖) 을 만들고, `sync_clever_farm.ps1` 로 네 폴더를 데이터·가중치·캐시·비밀 파일 없이 복사. 스크립트는 `.env`·가중치·`*.db`·50 MB 넘는 파일이 끼면 커밋을 거절함.
+3. 맨 위 `README.md` (실행 방법, 환경 변수 이름, "데이터와 모델: 위치 정하는 중"), `DATA_MANIFEST.md` (데이터 폴더 크기, 가중치 50개 sha256), `.gitignore`.
+4. 첫 커밋 `2c7f678` 를 **https://github.com/fish-444/clever-farm** `main` 에 푸시.
+
+GitHub 에서 확인: **PRIVATE**, 파일 769개, 가장 큰 파일 2.1 MB (`rig_3d.gif`), `.env` 는 `*.example` 3개뿐, 가중치·`*.db`·데이터 폴더 없음. 새 커밋을 gitleaks 로 다시 검사: C 의 시험용 가짜 키 2건만.
+
+GitHub 에 없는 것 (노트북에만 있음, 외부 백업 없음): C `data/` 4.8 GB, `runs/` 1.9 GB, `models/` 748 MB, `model2/runs/` 110 MB, `app_data/`, `_ref/`; B `simulink/results/` 38 MB, `runs/`, `_backup_…`; 스캔 서버 가중치 `C:\homefarm_data\clever_green_models\`; 모든 `.env.local`, `farm_env.bat`.
+
+다음에 올릴 때: 각 폴더에서 작업 → `powershell -ExecutionPolicy Bypass -File C:\homefarm_data\clever-farm\sync_clever_farm.ps1 -Message "무엇을" -Push`.
+
+### 나중에 공개하려면 (체크리스트)
+
+- [ ] `C:\Users\sho36\…` 경로 지우기 (A 3, C 6, D 14개 파일)
+- [ ] 파이 주소·사용자 이름 (`gusdn@cleverfarm.local` 등) 지우기 (A 5, C 2, D 13개 파일)
+- [ ] D `docs/ui_screens/`, `mockup/demo/photos/` 의 사진이 공개돼도 되는지
+- [ ] Supabase 프로젝트 주소·Kakao 앱 번호·Roboflow 작업 공간 이름을 문서에서 뺄지
+- [ ] 라이선스 정하기 (`yolo11s` 는 AGPL-3.0, 그 결과물 배포 조건 확인)
+- [ ] 공개 직전 gitleaks 다시 돌리기
