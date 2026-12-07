@@ -1,0 +1,16 @@
+{
+  "_note": "Settings for analytic_search.py. All values are assumptions declared before the run, not measurements.",
+  "sigma_d_px": 0.5,
+  "_sigma_d_note": "disparity noise in pixels of the (downscaled) image, prompt v2 6.4",
+  "num_disparities": 256,
+  "downscales": [1, 0.5, 0.25],
+  "_downscales_note": "the largest scale whose max disparity fits num_disparities is used",
+  "sigma_z_max_cm": 0.5,
+  "_sigma_z_note": "gate: predicted depth sigma at the rail plane (farthest); half of the 1 cm requirement",
+  "plant_heights_cm": [2, 8, 15],
+  "_plant_heights_note": "plant top above the rail; the upper frame sits plate_height_above_plant_top_cm above it",
+  "camera_clear_margin_cm": 2,
+  "_camera_clear_note": "camera centre to the edge of the middle lamp bar (module half-width + gap)",
+  "image_width_along": "x",
+  "_image_note": "1280 px side along the 50 cm bed side; cameras parallel, straight down, plate centred on the bed"
+}

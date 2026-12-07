@@ -1,0 +1,239 @@
+// ShelfStore on Supabase (tables, Storage, the save_shelf_state function) and the analysis server.
+// Runs in the browser with the signed-in user's session: Row Level Security limits everything to own rows.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@/lib/supabase/client";
+import type { AnalyzeRequest, LoadedState, ShelfChange, ShelfStore } from "./backend-repository";
+import { StaleStateError } from "./backend-repository";
+import type { Greenhouse, ItemState, OwnerAction, Plant, Scan, ScanRecord } from "./contract";
+import { preparePhoto } from "./prepare-photo";
+import type { NewGreenhouse } from "./repository";
+
+const BUCKET = "photos";
+// Grid used for a workbench that has none stored (created outside these screens).
+const DEFAULT_GRID = { rows: 3, slots: 5 };
+const SIGNED_URL_SECONDS = 3600;
+// The analysis can take tens of seconds (contract); give up after this and show "분석 다시 시도".
+const ANALYZE_TIMEOUT_MS = 120_000;
+
+type Row = Record<string, unknown>;
+
+function toGreenhouse(r: Row): Greenhouse {
+  return {
+    id: r.id as string,
+    name: r.name as string,
+    rows: (r.grid_rows as number | null) ?? DEFAULT_GRID.rows,
+    slots: (r.grid_slots as number | null) ?? DEFAULT_GRID.slots,
+    width_cm: r.width_cm === null ? null : Number(r.width_cm),
+    depth_cm: r.depth_cm === null ? null : Number(r.depth_cm),
+    light: r.light_type as string,
+  };
+}
+
+function toPlant(r: Row): Plant {
+  return {
+    plant_id: r.id as string,
+    greenhouse_id: r.workbench_id as string,
+    name: r.name as string,
+    crop: (r.crop as string | null) ?? null,
+    cultivar_name: (r.cultivar_name as string | null) ?? null,
+    row: (r.place_row as number | null) ?? null,
+    slot: (r.place_slot as number | null) ?? null,
+    status: r.status as Plant["status"],
+    archived_at: r.archived_at ? new Date(r.archived_at as string).toISOString() : null,
+    archived_reason: (r.archived_reason as string | null) ?? null,
+    registered_by: r.registered_by as Plant["registered_by"],
+    created_by_scan: (r.created_by_scan as string | null) ?? null,
+  };
+}
+
+function toScanRecord(r: Row): ScanRecord {
+  return {
+    scan_id: r.id as string,
+    greenhouse_id: r.workbench_id as string,
+    applied_at: new Date(r.at as string).toISOString(),
+    scan: r.result as Scan,
+    items: r.items_state as ItemState[],
+    missing: r.missing as ScanRecord["missing"],
+    snapshot: (r.snapshot as Plant[] | null) ?? [],
+    undone_at: r.undone_at ? new Date(r.undone_at as string).toISOString() : null,
+  };
+}
+
+function plantRow(p: Plant): Row {
+  return {
+    id: p.plant_id,
+    workbench_id: p.greenhouse_id,
+    name: p.name,
+    crop: p.crop,
+    cultivar_name: p.cultivar_name,
+    place_row: p.row,
+    place_slot: p.slot,
+    status: p.status,
+    archived_at: p.archived_at,
+    archived_reason: p.archived_reason,
+    registered_by: p.registered_by,
+    created_by_scan: p.created_by_scan,
+  };
+}
+
+function scanRow(r: ScanRecord): Row {
+  return {
+    id: r.scan_id,
+    workbench_id: r.greenhouse_id,
+    at: r.applied_at,
+    kind: "shelf",
+    result: r.scan,
+    items_state: r.items,
+    missing: r.missing,
+    snapshot: r.snapshot,
+    undone_at: r.undone_at,
+  };
+}
+
+export class SupabaseStore implements ShelfStore {
+  constructor(
+    private supabase: SupabaseClient = createClient(),
+    private analysisUrl: string = process.env.NEXT_PUBLIC_ANALYSIS_URL ?? "",
+  ) {}
+
+  private async userId(): Promise<string> {
+    const { data } = await this.supabase.auth.getSession();
+    const id = data.session?.user.id;
+    if (!id) throw new Error("not signed in");
+    return id;
+  }
+
+  async load(): Promise<LoadedState> {
+    const [w, p, s] = await Promise.all([
+      this.supabase
+        .from("workbenches")
+        .select("id,name,grid_rows,grid_slots,width_cm,depth_cm,light_type,scan_version")
+        .order("created_at"),
+      this.supabase
+        .from("plants")
+        .select(
+          "id,workbench_id,name,crop,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan",
+        )
+        .is("deleted_at", null) // a plant in the trash (D70) is not part of the shelf until it is restored
+        .order("created_at"),
+      this.supabase
+        .from("scans")
+        .select("id,workbench_id,at,result,items_state,missing,snapshot,undone_at")
+        .eq("kind", "shelf")
+        .order("at"),
+    ]);
+    if (w.error || p.error || s.error) throw new Error("load failed");
+    const versions: Record<string, number> = {};
+    for (const r of w.data) versions[r.id as string] = r.scan_version as number;
+    return {
+      state: {
+        greenhouses: w.data.map(toGreenhouse),
+        plants: p.data.map(toPlant),
+        scans: s.data.map(toScanRecord),
+        actions: [],
+      },
+      versions,
+    };
+  }
+
+  async save(change: ShelfChange): Promise<void> {
+    const { error } = await this.supabase.rpc("save_shelf_state", {
+      p_versions: change.versions,
+      p_scans: change.scans.map(scanRow),
+      p_plants: change.plants.map(plantRow),
+      p_deleted_plants: change.deletedPlantIds,
+      p_actions: change.actions.map((a) => ({
+        at: a.at,
+        scan_id: a.scan_id,
+        item_id: a.item_id,
+        plant_id: a.plant_id,
+        field: a.field,
+        old: a.old ?? null,
+        new: a.new ?? null,
+      })),
+    });
+    if (!error) return;
+    if (error.code === "40001") throw new StaleStateError();
+    throw new Error(`save failed (${error.code ?? "unknown"})`);
+  }
+
+  async createGreenhouse(input: NewGreenhouse): Promise<string> {
+    const { data, error } = await this.supabase
+      .from("workbenches")
+      .insert({ name: input.name, light_type: input.light, grid_rows: input.rows, grid_slots: input.slots })
+      .select("id")
+      .single();
+    if (error) throw new Error("greenhouse could not be created");
+    return data.id as string;
+  }
+
+  async uploadScanPhoto(greenhouseId: string, photo: Blob) {
+    const userId = await this.userId();
+    const prepared = await preparePhoto(photo);
+    const photoId = crypto.randomUUID();
+    const month = new Date().toISOString().slice(0, 7);
+    const path = `${userId}/${greenhouseId}/${month}/${photoId}.jpg`;
+    const up = await this.supabase.storage.from(BUCKET).upload(path, prepared.blob, { contentType: "image/jpeg" });
+    if (up.error) throw new Error("photo upload failed");
+    const row = await this.supabase.from("photos").insert({
+      id: photoId,
+      workbench_id: greenhouseId,
+      kind: "scan",
+      storage_path: path,
+      width: prepared.width,
+      height: prepared.height,
+      analysis_status: "pending",
+    });
+    if (row.error) {
+      await this.supabase.storage.from(BUCKET).remove([path]); // do not leave a file without a row
+      throw new Error("photo record failed");
+    }
+    return { photoId, path };
+  }
+
+  async markPhoto(photoId: string, status: "done" | "failed", scanId: string | null): Promise<void> {
+    const patch: Row = { analysis_status: status };
+    if (scanId) patch.scan_id = scanId;
+    await this.supabase.from("photos").update(patch).eq("id", photoId);
+  }
+
+  async analyze(request: AnalyzeRequest): Promise<Scan> {
+    if (!this.analysisUrl) throw new Error("analysis server not configured");
+    const { data } = await this.supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("not signed in");
+    const response = await fetch(`${this.analysisUrl.replace(/\/$/, "")}/v1/scan`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(ANALYZE_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`analysis failed (${response.status})`);
+    return (await response.json()) as Scan;
+  }
+
+  async listActions(): Promise<OwnerAction[]> {
+    const { data, error } = await this.supabase
+      .from("corrections")
+      .select("id,corrected_at,scan_id,item_id,plant_id,field,original_value,corrected_value")
+      .order("corrected_at");
+    if (error) throw new Error("actions could not be read");
+    return data.map((r) => ({
+      action_id: r.id as string,
+      at: new Date(r.corrected_at as string).toISOString(),
+      scan_id: (r.scan_id as string | null) ?? null,
+      item_id: (r.item_id as string | null) ?? null,
+      plant_id: (r.plant_id as string | null) ?? null,
+      field: r.field as string,
+      old: r.original_value,
+      new: r.corrected_value,
+      registered_by: "owner",
+    }));
+  }
+
+  async photoUrl(path: string): Promise<string> {
+    const { data, error } = await this.supabase.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_SECONDS);
+    if (error) throw new Error("photo link failed");
+    return data.signedUrl;
+  }
+}

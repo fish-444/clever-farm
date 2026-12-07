@@ -1,0 +1,390 @@
+{
+  "_note": "homefarm.C phone-photo analysis config. Relative paths are taken from the repo root. A null value is not decided yet; its _note names the step that fills it.",
+  "schema_version": "0.1",
+  "paths": {
+    "phone_root": "data/phone",
+    "roboflow_root": "data/roboflow",
+    "labels_root": "data/labels",
+    "leaf_features_csv": "data/features/leaf_features.csv",
+    "plant_summary_csv": "data/features/plant_summary.csv",
+    "truss_log_csv": "data/features/truss_log.csv",
+    "model_registry": "models/registry.json",
+    "runs_root": "runs",
+    "canopy_boxes_json": "data/roboflow/canopy_boxes.json",
+    "work_root": "data/work",
+    "photo_quality_csv": "data/features/photo_quality.csv",
+    "sort_manifest_csv": "data/sorted/manifest.csv",
+    "sort_inventory_csv": "data/sorted/inventory.csv",
+    "canopy_features_csv": "data/features/canopy_features.csv",
+    "correction_work_root": "C:/homefarm_data/homefarm_c_work",
+    "photo_correction_csv": "data/features/photo_correction.csv"
+  },
+  "cultivars": {},
+  "_cultivars_note": "Filled by phone_analysis.ingest: the first time a cultivar appears in a photos.csv, its group is stored here. The same cultivar with another group stops the ingest (exit 4).",
+  "capture": {
+    "max_photos_per_plant": 3,
+    "_note": "A capture habit (docs/phone_capture.md). The ingest reports plants above it; it does not fail."
+  },
+  "classes": {
+    "roboflow_noise": [
+      "weed",
+      "grass"
+    ],
+    "_note": "Roboflow classes that are not objects of this flow (COMMON 2.1). pot / object / ruler etc. are dropped by the NON_LEAF list ported from alocasia-farm."
+  },
+  "proposals": {
+    "polygon_tolerance_px": 1.0,
+    "min_part_share": 0.01,
+    "_note": "How a mask becomes polygons: simplification tolerance, and parts below this share of the largest part are dropped. Engineering defaults of Step 2, not tuned."
+  },
+  "overlay": {
+    "max_side_px": 1600,
+    "_note": "Long side of the overlay PNG in proposals/."
+  },
+  "providers": {
+    "_note": "Public untuned models only propose labels (COMMON rule 2). Relative paths are taken from the repo root. Nothing is downloaded by the code.",
+    "sam": {
+      "model_name": "SAM 2.1 hiera base+ (public, untuned)",
+      "public_untuned": true,
+      "repository": "../Tomato 3D phenotyping analysis/build/sam_trial_20260919/vendor/sam2",
+      "runtime": "../Tomato 3D phenotyping analysis/build/sam_trial_20260919/runtime",
+      "checkpoint": "models/sam2.1_hiera_base_plus.pt",
+      "checkpoint_sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5",
+      "model_config": "configs/sam2.1/sam2.1_hiera_b+.yaml",
+      "threads": 4,
+      "max_side_px": 1536,
+      "auto_generator_args": {
+        "points_per_batch": 16
+      },
+      "_note": "repository/runtime: the sam2 code already vendored in Tomato 3D (read only). checkpoint: downloaded 2026-11-23 from dl.fbaipublicfiles.com/segment_anything_2/092824/. threads 4 and max_side_px 1536 follow Tomato 3D (sam2 config, engine.GRID_MAX). auto_generator_args: other values are the sam2 library defaults."
+    },
+    "h2_tomato": {
+      "m1_weights": "../Tomato 3D phenotyping analysis/build/p1_leafinst_20261020_01/kaggle_out_M1/M1_s0_best.pt",
+      "m1_sha256": "43e78232378092b03bd9118c7c331af845329fcec09b259f275c41f16e84bd3f",
+      "sam_checkpoint": "../Tomato 3D phenotyping analysis/build/leaflets5_20260929/sam2.1_hiera_tiny_leaflet_v5_4plants.pt",
+      "sam_sha256": "161b9c6caaf3a8a31df43e5f1aecc672f02409d2ff4b161515d7cd25bd02e73d",
+      "sam_model_config": "configs/sam2.1/sam2.1_hiera_t.yaml",
+      "constants": {
+        "source": "from_tomato3d_hybrid",
+        "m1_score": 0.15,
+        "tile": 1024,
+        "stride": 819,
+        "imgsz": 1024,
+        "tile_nms": 0.5,
+        "pad": 0.15,
+        "n_neg_m1": 4,
+        "merge_iou": 0.5,
+        "merge_cover": 0.8,
+        "big_x_median": 4.0,
+        "fallback_overlap": 0.3,
+        "grid_max_px": 1536
+      },
+      "_note": "Weights found in the local Tomato 3D folder, sha256 measured 2026-11-23 (the SAM v5 hash equals the one in its sam2_config_v5_4plants.json). constants: the declared values of tomato3d/leafseg/hybrid.py and engine.GRID_MAX."
+    }
+  },
+  "preprocess": {
+    "png_compress_level": 3,
+    "_note": "Step 3 rev 2 section 1. The sRGB working PNGs go to <paths.work_root>/<session_id>/srgb/. PNG is lossless at every compression level; 3 is a speed / size trade-off. The PNGs can be rebuilt from raw/ at any time."
+  },
+  "segcopy": {
+    "clahe": {
+      "on": false,
+      "channel": "L",
+      "clip_limit": 2.0,
+      "tile_grid": 8
+    },
+    "median": {
+      "on": false,
+      "ksize": 3
+    },
+    "_note": "Step 3 rev 2 section 3. The segmentation copy is model input only; no number is ever read from it. Both enhancements are off by default. clip_limit 2.0, tile_grid 8 and ksize 3 are the common OpenCV starting values, not tuned here."
+  },
+  "quality": {
+    "brightness_bins": 16,
+    "_note": "Step 3 rev 2 section 2. Photo quality is recorded only; it never drops, corrects or re-ranks a photo. The glare thresholds are those of thresholds.leaf_colour.pixels."
+  },
+  "locate_crops": {
+    "work_px": [
+      1600,
+      4032
+    ],
+    "ratio": 0.75,
+    "ransac_px": 4.0,
+    "min_inliers": 10,
+    "max_shear": 0.1,
+    "min_score": 0.5,
+    "duplicate_iou": 0.8,
+    "_note": "phone_analysis.locate_crops (decision C21). work_px: long side of the photo while matching, one pass per value; a crop not placed in a pass is tried again in the next. ratio: SIFT ratio test. ransac_px: reprojection tolerance. A crop is accepted with at least min_inliers inliers, a plain stretch (off-diagonal terms below max_shear x the diagonal) and a masked correlation of at least min_score. History: the acceptance values were set before the first run and have not been changed. The first run used one pass at 1600 px and placed 137 of 238 crops; the second pass at 4032 px was added after that, to reach small plants. It changes how hard the search tries, not what is accepted."
+  },
+  "analysis": {
+    "dev_override": "all_canopies",
+    "mode_by_class": {
+      "tomato_individual": "centre_only",
+      "foliage_individual": "centre_only",
+      "tomato_whole": "all_canopies",
+      "foliage_whole": "all_canopies"
+    },
+    "_note": "Addendum 2026-11-23, decision A4 (replaces the single analysis.mode of C19). mode_by_class is the scope for deployment: individual photos -> the centre plant only, whole photos -> every canopy. dev_override applies one scope to every class while developing; set it to null for deployment. --mode on a tool's command line overrides both. A photo without a photo_class falls back to centre_only. Leaf ownership is the same rule in every scope."
+  },
+  "kaggle": {
+    "username": "dolgfish",
+    "sam_checkpoint_url": "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_base_plus.pt",
+    "sam_pip_spec": "git+https://github.com/facebookresearch/sam2.git",
+    "_note": "username: the one in Tomato 3D build/leaflets5_20260929/kernel_sam/kernel-metadata.json. The checkpoint URL is where models/sam2.1_hiera_base_plus.pt came from; the kernel checks its sha256 against providers.sam.checkpoint_sha256."
+  },
+  "thresholds": {
+    "_note": "Declared before running and never changed after seeing results (COMMON rule 5). A null value is not decided; its _note names the step that fills it.",
+    "centre_plant": {
+      "source": "from_alocasia_farm",
+      "canopy_margin": 0.5,
+      "canopy_nested_in": 0.8,
+      "leaf_focus_min": 0.35,
+      "_note": "Defaults of alocasia-farm main.py at commit df594ff (CANOPY_MARGIN, CANOPY_NESTED_IN, LEAF_FOCUS_MIN), unchanged. leaf_focus_min is the focus filter inside its centre-plant selection; 0 turns it off (open owner question, docs/decisions.md)."
+    },
+    "split": {
+      "status": "proposed",
+      "tray_pos": {
+        "groups": [
+          [
+            1,
+            2,
+            3
+          ],
+          [
+            4,
+            5,
+            6
+          ],
+          [
+            7,
+            8,
+            9
+          ]
+        ],
+        "m1_trained_groups": [
+          [
+            4,
+            5,
+            6
+          ],
+          [
+            7,
+            8,
+            9
+          ]
+        ],
+        "_note": "Tomato tray photos: 3 folds by tray group, the same fold in all ten capture rounds, the same folds for the tomato detector and the H2 fine-tune. groups: positions 1-3, 4-6 and 7-9 are overlapping windows of tray 1, 2 and 3 (Tomato 3D top_organized/photo_index.csv; checked by eye, docs/split_proposal.md), so a group is never split. m1_trained_groups: the M1 model inside H2 was trained on tiles of Tomato 3D tray_top_01-06, which are the S01 photos of positions 9-4 (image comparison, 2026-11-23); folds validating on these groups carry the flag m1_trained_on_this_tray."
+      },
+      "folds_confirmed": null,
+      "_note": "docs/split_proposal.md. COMMON rule 4 (rev 6) and addendum A6: cross-validation, no separate held-out set. Tomato tray photos: 3 folds by tray group (tray_pos = the file-name end number). Tomato board photos: folds by plant. Foliage: random k-fold by photo (foliage_random). folds_confirmed stays null until the owner confirms the proposal, before any training.",
+      "foliage_random": {
+        "k": 5,
+        "seed": 20261123,
+        "_note": "Addendum decision A6: the two foliage models are scored by a pure random k-fold by photo, no plant or date groups. k = 5 is the proposal of docs/split_proposal.md; the seed is fixed so that the fold list can be rebuilt. Every such score is labelled random_photo_split."
+      }
+    },
+    "leaf_colour": {
+      "status": "proposed",
+      "mask": {
+        "kernel_mode": "proportional",
+        "open_share": 0.02,
+        "close_share": 0.04,
+        "open_px": 5,
+        "close_px": 9,
+        "min_area_px": 400,
+        "min_area_frac": 0.0002,
+        "cleanup_change_share": 0.1
+      },
+      "tomato_filters": {
+        "max_elongation": 4.0,
+        "drop_border_touching": true,
+        "min_sam_score": 0.5
+      },
+      "pixels": {
+        "edge_band_px": 3,
+        "clip_high": 250,
+        "clip_low": 5,
+        "dark_v_max": 0.08,
+        "glare_v_min": 0.95,
+        "glare_s_max": 0.15
+      },
+      "variegation": {
+        "method": "assumed",
+        "single_tone_max_dE": 10.0,
+        "kmeans_iterations": 20,
+        "kmeans_max_px": 50000
+      },
+      "_note": "Step 3 rev 2. Every value here is an engineering value proposed without a source (status proposed); none is tuned on results. The features tool writes them into runs/<run_id>/CONTRACT.md before it computes anything. mask: one instance at a time, opening -> closing -> fill holes. kernel_mode is the owner's choice: 'proportional' (open_share / close_share x the mask's equivalent diameter; proposed, because photos are 3024 and 6048 px wide and leaves differ about tenfold in size) or 'fixed_px' (open_px / close_px, disc diameters in photo pixels). cleanup_change_share: a leaf whose area changes by more than this share in the clean-up is flagged cleanup_change_large. tomato_filters apply to model-sourced tomato masks only; min_sam_score is compared with the proposal score (H2: predicted IoU x solidity). pixels: edge band, clipped, dark (HSV V <= dark_v_max) and glare pixels are left out of colour; on a variegated leaf the glare rule is not applied (a white patch looks like glare). variegation: two-cluster k-means in (L*, C*), an assumed method. histogram: fixed bins for HSV H (0-360) and for a*, b* over ab_range. texture: GLCM grey levels, pixel distances and angles; four angles are the usual choice (Haralick 1973).",
+      "histogram": {
+        "hsv_h_bins": 36,
+        "ab_bins": 32,
+        "ab_range": [
+          -80,
+          80
+        ]
+      },
+      "texture": {
+        "levels": 32,
+        "distances_px": [
+          1,
+          2,
+          4
+        ],
+        "angles_deg": [
+          0,
+          45,
+          90,
+          135
+        ]
+      }
+    },
+    "gates": {
+      "tomato_detector": null,
+      "alocasia_leaf_seg_variegated": null,
+      "alocasia_leaf_seg_non_variegated": null,
+      "_note": "Step 4 declares them in runs/<run_id>/CONTRACT.md; Step 5 scores by cross-validation (folds of docs/split_proposal.md), once."
+    },
+    "tomato_leaf_check": {
+      "max_not_a_leaf_share": null,
+      "_note": "Proposed in docs/split_proposal.md (0.14, the H2 tray score); null until the owner confirms."
+    }
+  },
+  "correction": {
+    "run_id": "261129_correction_rf_v2",
+    "manifest_session": "manifest",
+    "canopy_sources": {
+      "manifest": "data/labels/foliage_canopy_boxes/auto/261123_foliage_leafseg_auto_draft/canopy_boxes_v2.json"
+    },
+    "white_balance": {
+      "estimator": "background_shades_of_grey",
+      "shades_of_grey_p": 6,
+      "gain_min": 0.5,
+      "gain_max": 2.0,
+      "background_min_share": 0.05,
+      "_note": "estimator: one of none, grey_world, shades_of_grey, background_grey_world, background_shades_of_grey. v2 default: background_shades_of_grey, chosen by the owner (C38, K1 answer 1) AFTER seeing the v1 board scores (5.2); v1 used background_grey_world. Every other value equals v1. shades_of_grey_p 6: Finlayson and Trezzi 2004 (from memory, not re-checked). gain_min / gain_max (R and B gains, green = 1) and background_min_share (valid background pixels / all pixels below this -> fallback_whole_image): assumed, no source."
+    },
+    "pixels": {
+      "clip_high": 250,
+      "clip_low": 5,
+      "dark_v_max": 0.08,
+      "_note": "Pixels left out of both estimates: any channel >= clip_high, every channel <= clip_low, HSV value <= dark_v_max. The same numbers as thresholds.leaf_colour.pixels (status proposed)."
+    },
+    "exposure": {
+      "method": "median_luminance",
+      "target": 0.18,
+      "gain_min": 0.5,
+      "gain_max": 2.0,
+      "max_new_clipped_share": 0.01,
+      "_note": "method: median_luminance or none. One scalar gain bringing the median linear luminance (after white balance) of the valid pixels of the WHOLE image (owner, K0 answer 5) to target. target 0.18: the photographic 18 % mid-grey convention, assumed. Limits and the share of newly clipped pixels above which the gain is lowered: assumed, no source."
+    },
+    "plan": {
+      "files_now": {
+        "session": "manifest",
+        "photos": "the same 52 photos as 261128_correction_rf_v1 (runs/261128_correction_rf_v1/photos_k1.json)",
+        "count": 52,
+        "folder": "<correction_work_root>/manifest/corrected_rf_v2/ (v1 files in .../corrected/ are kept)"
+      },
+      "later": "no other photo gets a corrected file until the owner decides after the v2 report (C38, K1 answer 4)"
+    },
+    "validation": {
+      "out_dir": "validation",
+      "sample": "runs/261126_plant_state/sample_random.json",
+      "estimators": [
+        "none",
+        "grey_world",
+        "shades_of_grey",
+        "background_grey_world",
+        "background_shades_of_grey"
+      ],
+      "workers": 6,
+      "synthetic": {
+        "photos": 52,
+        "casts_rb": [
+          [
+            1.25,
+            0.8
+          ],
+          [
+            0.8,
+            1.25
+          ],
+          [
+            1.15,
+            1.15
+          ],
+          [
+            0.87,
+            0.87
+          ]
+        ],
+        "exposures": [
+          0.5,
+          0.7,
+          1.4,
+          2.0
+        ],
+        "max_plant_px": 20000,
+        "_note": "Each alteration is applied alone to the uncorrected sRGB image in linear RGB (R and B gains with green 1, or one exposure gain), stored as 8 bits. Both images are then corrected and compared by CIEDE2000 over the approved plant-mask pixels of the photo (at most max_plant_px, evenly spaced); next to it the same difference without correction. Values assumed; declared before running. The alteration is the same model as the correction (a global gain), so this check flatters the correction."
+      },
+      "board": {
+        "sources": [
+          "charuco_board",
+          "charuco_t2_a",
+          "charuco_t2_b",
+          "charuco_t2_c",
+          "charuco_t2_d",
+          "charuco_t2_e"
+        ],
+        "photos": 448,
+        "aruco_dict": "DICT_5X5_50",
+        "marker_to_square": 0.7333333333333333,
+        "ring_inner": 1.1,
+        "ring_outer": 1.27,
+        "detect_long_side_px": 2016,
+        "min_markers": 3,
+        "min_ring_px": 50,
+        "_note": "Scoring only (owner, K0 answer 2): the board is never read by the correction; images are corrected in memory and no file is kept. Dictionary DICT_5X5_50 and marker = 0.733 (22/30) of a square: measured on 3 of these photos on 2026-11-28 before the contract was written (the 4X4 7x5 board of Tomato 3D config/board_spec.json is a later print and finds no marker here; its note gives the same 22/30). White patch of a marker = the ring between ring_inner and ring_outer x the marker (centre-scaled; the white margin of its square ends at 30/22 = 1.364), pixels with a channel >= pixels.clip_high in the photo left out. Per marker the median, per photo the median over markers. Ring limits, detection size and minimum counts: assumed. The printed paper white is ASSUMED neutral (optical brighteners can make it bluish). Black squares are not scored. These photos have no canopy boxes, so the background_* estimators fall back to the whole image here."
+      },
+      "features": {
+        "units": [
+          "features",
+          "features_leaf"
+        ],
+        "_note": "Plant-state relative features (config/plant_state.json, unchanged) of the approved masks of the sample, from the crop PNG as it is and from the same crop with the total gains of its photo applied (a global gain: the same pixels as a crop of the corrected photo). Written only under this run; the plant-state run and its tables are not touched."
+      },
+      "sheet": {
+        "pairs": 10,
+        "photos_from": "runs/261128_correction_rf_v1/validation/largest_gains.json (on_sheet)",
+        "tile_long_side_px": 400,
+        "columns": [
+          "uncorrected",
+          "261128_correction_rf_v1 (corrected/)",
+          "this run (corrected_rf_v2/)"
+        ],
+        "compare": {
+          "run_id": "261128_correction_rf_v1",
+          "corrected_dir": "corrected"
+        },
+        "_note": "Owner K1 answer 2: the same 10 photos as the v1 sheet, uncorrected | v1 | v2 side by side."
+      },
+      "near_duplicates": "not run: 0 pairs at dHash distance <= 20 (K0); the distance is not widened (owner, K0 answer 7)",
+      "photos": "runs/261128_correction_rf_v1/photos_k1.json",
+      "background": {
+        "pairs": [
+          [
+            "background_grey_world",
+            "grey_world"
+          ],
+          [
+            "background_shades_of_grey",
+            "shades_of_grey"
+          ]
+        ],
+        "_note": "Owner K1 answer 2: the board photos have no canopy boxes, so the background estimators cannot be scored there. On the 52 foliage photos, the gains of each background estimator next to its whole-image twin (R and B white-balance gains, exposure gain, log2 differences). A description of how much the leaves move the estimate, not a score."
+      }
+    },
+    "_note": "Decision C38 (2026-11-28): the third image branch. A global, invertible, reference-free white balance + exposure estimate; output colour_level corrected_reference_free_v1. Declared here and in runs/<run_id>/CONTRACT.md before any image is corrected; a change is a new run_id. canopy_sources: session -> canopy-box file for the background estimators (a session not listed has none). manifest_session: the pseudo-session whose photos are the rows of paths.sort_manifest_csv (photo_id = file_id).",
+    "corrected_dir": "corrected_rf_v2",
+    "default_note": "The default above (background_shades_of_grey) was chosen by the owner AFTER seeing the board scores (section 5.2) of run 261128_correction_rf_v1, where it was background_grey_world. So the v2 board scores are NOT an independent check of this choice. Every other parameter equals v1; any further change is a new run."
+  }
+}

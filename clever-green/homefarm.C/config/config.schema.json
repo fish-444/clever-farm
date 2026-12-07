@@ -1,0 +1,891 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "homefarm.C phone-photo analysis config (0.1, Step 3 rev 2)",
+  "description": "Keys starting with _ are notes. gates is only checked to exist; Steps 4-5 tighten it when they fill it.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "paths",
+    "cultivars",
+    "capture",
+    "classes",
+    "proposals",
+    "overlay",
+    "providers",
+    "thresholds",
+    "kaggle",
+    "analysis",
+    "locate_crops",
+    "preprocess",
+    "segcopy",
+    "quality"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string"
+    },
+    "paths": {
+      "type": "object",
+      "required": [
+        "phone_root",
+        "roboflow_root",
+        "labels_root",
+        "leaf_features_csv",
+        "plant_summary_csv",
+        "truss_log_csv",
+        "model_registry",
+        "runs_root",
+        "canopy_boxes_json",
+        "work_root",
+        "photo_quality_csv",
+        "sort_manifest_csv",
+        "sort_inventory_csv",
+        "canopy_features_csv"
+      ],
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cultivars": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "group",
+          "crop",
+          "first_seen"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "group": {
+            "enum": [
+              "variegated",
+              "non_variegated",
+              "n/a"
+            ]
+          },
+          "crop": {
+            "enum": [
+              "tomato",
+              "foliage"
+            ]
+          },
+          "first_seen": {
+            "type": "string",
+            "description": "session id where the cultivar first appeared"
+          }
+        }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "required": [
+        "max_photos_per_plant"
+      ],
+      "properties": {
+        "max_photos_per_plant": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "required": [
+        "centre_plant",
+        "split",
+        "leaf_colour",
+        "gates",
+        "tomato_leaf_check"
+      ],
+      "properties": {
+        "centre_plant": {
+          "type": "object",
+          "required": [
+            "canopy_margin",
+            "canopy_nested_in",
+            "leaf_focus_min"
+          ],
+          "properties": {
+            "canopy_margin": {
+              "type": "number",
+              "minimum": 0
+            },
+            "canopy_nested_in": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "leaf_focus_min": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "split": {
+          "type": "object",
+          "required": [
+            "tray_pos",
+            "foliage_random",
+            "folds_confirmed"
+          ],
+          "properties": {
+            "tray_pos": {
+              "type": "object",
+              "required": [
+                "groups",
+                "m1_trained_groups"
+              ],
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "m1_trained_groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            },
+            "foliage_random": {
+              "type": "object",
+              "required": [
+                "k",
+                "seed"
+              ],
+              "properties": {
+                "k": {
+                  "type": "integer",
+                  "minimum": 2
+                },
+                "seed": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "tomato_leaf_check": {
+          "type": "object",
+          "required": [
+            "max_not_a_leaf_share"
+          ],
+          "properties": {
+            "max_not_a_leaf_share": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "leaf_colour": {
+          "type": "object",
+          "required": [
+            "mask",
+            "tomato_filters",
+            "pixels",
+            "variegation",
+            "histogram",
+            "texture"
+          ],
+          "properties": {
+            "mask": {
+              "type": "object",
+              "required": [
+                "kernel_mode",
+                "min_area_px",
+                "min_area_frac",
+                "cleanup_change_share"
+              ],
+              "properties": {
+                "kernel_mode": {
+                  "enum": [
+                    "proportional",
+                    "fixed_px",
+                    null
+                  ]
+                },
+                "open_share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "close_share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "open_px": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "close_px": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "min_area_px": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "min_area_frac": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "cleanup_change_share": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "tomato_filters": {
+              "type": "object",
+              "required": [
+                "max_elongation",
+                "drop_border_touching",
+                "min_sam_score"
+              ],
+              "properties": {
+                "max_elongation": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "drop_border_touching": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "min_sam_score": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "pixels": {
+              "type": "object",
+              "required": [
+                "edge_band_px",
+                "clip_high",
+                "clip_low",
+                "dark_v_max",
+                "glare_v_min",
+                "glare_s_max"
+              ],
+              "properties": {
+                "edge_band_px": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "clip_high": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "clip_low": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "dark_v_max": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "glare_v_min": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "glare_s_max": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "variegation": {
+              "type": "object",
+              "required": [
+                "single_tone_max_dE",
+                "kmeans_iterations",
+                "kmeans_max_px"
+              ],
+              "properties": {
+                "single_tone_max_dE": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "kmeans_iterations": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "kmeans_max_px": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              }
+            },
+            "histogram": {
+              "type": "object",
+              "required": [
+                "hsv_h_bins",
+                "ab_bins",
+                "ab_range"
+              ]
+            },
+            "texture": {
+              "type": "object",
+              "required": [
+                "levels",
+                "distances_px",
+                "angles_deg"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "classes": {
+      "type": "object",
+      "required": [
+        "roboflow_noise"
+      ],
+      "properties": {
+        "roboflow_noise": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "proposals": {
+      "type": "object",
+      "required": [
+        "polygon_tolerance_px",
+        "min_part_share"
+      ],
+      "properties": {
+        "polygon_tolerance_px": {
+          "type": "number",
+          "minimum": 0
+        },
+        "min_part_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "overlay": {
+      "type": "object",
+      "required": [
+        "max_side_px"
+      ],
+      "properties": {
+        "max_side_px": {
+          "type": "integer",
+          "minimum": 64
+        }
+      }
+    },
+    "providers": {
+      "type": "object",
+      "required": [
+        "sam",
+        "h2_tomato"
+      ],
+      "properties": {
+        "sam": {
+          "type": "object",
+          "required": [
+            "model_name",
+            "public_untuned",
+            "repository",
+            "runtime",
+            "checkpoint",
+            "checkpoint_sha256",
+            "model_config",
+            "threads",
+            "max_side_px",
+            "auto_generator_args"
+          ],
+          "properties": {
+            "model_name": {
+              "type": "string"
+            },
+            "public_untuned": {
+              "type": "boolean"
+            },
+            "repository": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "runtime": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "checkpoint": {
+              "type": "string"
+            },
+            "checkpoint_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "model_config": {
+              "type": "string"
+            },
+            "threads": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_side_px": {
+              "type": "integer",
+              "minimum": 64
+            },
+            "auto_generator_args": {
+              "type": "object"
+            }
+          }
+        },
+        "h2_tomato": {
+          "type": "object",
+          "required": [
+            "m1_weights",
+            "m1_sha256",
+            "sam_checkpoint",
+            "sam_sha256",
+            "sam_model_config",
+            "constants"
+          ],
+          "properties": {
+            "m1_weights": {
+              "type": "string"
+            },
+            "m1_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sam_checkpoint": {
+              "type": "string"
+            },
+            "sam_sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sam_model_config": {
+              "type": "string"
+            },
+            "constants": {
+              "type": "object",
+              "required": [
+                "m1_score",
+                "tile",
+                "stride",
+                "imgsz",
+                "tile_nms",
+                "pad",
+                "n_neg_m1",
+                "merge_iou",
+                "merge_cover",
+                "big_x_median",
+                "fallback_overlap",
+                "grid_max_px"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "kaggle": {
+      "type": "object",
+      "required": [
+        "username",
+        "sam_checkpoint_url",
+        "sam_pip_spec"
+      ],
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sam_checkpoint_url": {
+          "type": "string"
+        },
+        "sam_pip_spec": {
+          "type": "string"
+        }
+      }
+    },
+    "analysis": {
+      "type": "object",
+      "required": [
+        "dev_override",
+        "mode_by_class"
+      ],
+      "properties": {
+        "dev_override": {
+          "enum": [
+            "all_canopies",
+            "centre_only",
+            null
+          ]
+        },
+        "mode_by_class": {
+          "type": "object",
+          "required": [
+            "tomato_individual",
+            "foliage_individual",
+            "tomato_whole",
+            "foliage_whole"
+          ],
+          "additionalProperties": {
+            "enum": [
+              "all_canopies",
+              "centre_only"
+            ]
+          }
+        }
+      }
+    },
+    "locate_crops": {
+      "type": "object",
+      "required": [
+        "work_px",
+        "ratio",
+        "ransac_px",
+        "min_inliers",
+        "max_shear",
+        "min_score",
+        "duplicate_iou"
+      ],
+      "properties": {
+        "work_px": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 64
+          }
+        },
+        "ratio": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ransac_px": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_inliers": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_shear": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_score": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "duplicate_iou": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "preprocess": {
+      "type": "object",
+      "required": [
+        "png_compress_level"
+      ],
+      "properties": {
+        "png_compress_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9
+        }
+      }
+    },
+    "segcopy": {
+      "type": "object",
+      "required": [
+        "clahe",
+        "median"
+      ],
+      "properties": {
+        "clahe": {
+          "type": "object",
+          "required": [
+            "on",
+            "channel",
+            "clip_limit",
+            "tile_grid"
+          ],
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "channel": {
+              "enum": [
+                "L",
+                "V"
+              ]
+            },
+            "clip_limit": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "tile_grid": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "median": {
+          "type": "object",
+          "required": [
+            "on",
+            "ksize"
+          ],
+          "properties": {
+            "on": {
+              "type": "boolean"
+            },
+            "ksize": {
+              "type": "integer",
+              "minimum": 3
+            }
+          }
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "required": [
+        "brightness_bins"
+      ],
+      "properties": {
+        "brightness_bins": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 256
+        }
+      }
+    },
+    "correction": {
+      "type": "object",
+      "required": [
+        "run_id",
+        "manifest_session",
+        "canopy_sources",
+        "white_balance",
+        "pixels",
+        "exposure",
+        "plan",
+        "validation"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "manifest_session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "canopy_sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "white_balance": {
+          "type": "object",
+          "required": [
+            "estimator",
+            "shades_of_grey_p",
+            "gain_min",
+            "gain_max",
+            "background_min_share"
+          ],
+          "properties": {
+            "estimator": {
+              "enum": [
+                "none",
+                "grey_world",
+                "shades_of_grey",
+                "background_grey_world",
+                "background_shades_of_grey"
+              ]
+            },
+            "shades_of_grey_p": {
+              "type": "number",
+              "minimum": 1
+            },
+            "gain_min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "gain_max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "background_min_share": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "pixels": {
+          "type": "object",
+          "required": [
+            "clip_high",
+            "clip_low",
+            "dark_v_max"
+          ],
+          "properties": {
+            "clip_high": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 255
+            },
+            "clip_low": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 254
+            },
+            "dark_v_max": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "exposure": {
+          "type": "object",
+          "required": [
+            "method",
+            "target",
+            "gain_min",
+            "gain_max",
+            "max_new_clipped_share"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "median_luminance",
+                "none"
+              ]
+            },
+            "target": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 1
+            },
+            "gain_min": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "gain_max": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "max_new_clipped_share": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "plan": {
+          "type": "object"
+        },
+        "validation": {
+          "type": "object"
+        },
+        "corrected_dir": {
+          "type": "string",
+          "pattern": "^corrected[A-Za-z0-9_]*$"
+        },
+        "default_note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

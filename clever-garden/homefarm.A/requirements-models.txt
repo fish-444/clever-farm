@@ -1,0 +1,5 @@
+# NOT installed by the initial setup. Heavy ML packages, listed only.
+# Ultralytics (YOLO11) is AGPL-3.0, see docs/licences.md
+ultralytics
+torch
+sam2

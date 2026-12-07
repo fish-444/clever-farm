@@ -1,0 +1,7 @@
+numpy
+# contrib build: needed for ChArUco calibration
+opencv-contrib-python
+jsonschema
+python-dotenv
+# SFTP for pc/pull_photos.py (PC only)
+paramiko

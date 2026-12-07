@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>식물 마스크 확인 + 보이는 상태</title>
+<style>
+  :root { --bg: #16191d; --panel: #20252b; --line: #353c45; --text: #e6e9ec; --muted: #9aa4ae; --sel: #5aa0ff;
+          --ok: #3fae5a; --edit: #e0a020; --rej: #c0504d; --out: #00e5ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  button, select { font: inherit; color: inherit; background: #2f353c; border: 1px solid #4a525c; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button.on { border-color: var(--sel); background: #24405f; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  .muted { color: var(--muted); } .warn { color: #ff8a65; }
+  kbd { background: #30363d; border: 1px solid #4a525c; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 12px 16px 80px; }
+  .tile { background: var(--panel); border: 3px solid transparent; border-radius: 6px; overflow: hidden; cursor: pointer; }
+  .tile.sel { border-color: var(--sel); }
+  .tile img { display: block; width: 100%; height: 200px; object-fit: contain; background: #0d0f12; }
+  .cap { padding: 4px 6px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; }
+  .badge { border-radius: 3px; padding: 0 5px; font-weight: 600; color: #111; white-space: nowrap; }
+  .b-ok { background: var(--ok); } .b-edited { background: var(--edit); } .b-rejected { background: var(--rej); color: #fff; }
+  #work { position: fixed; inset: 0; background: var(--bg); display: none; z-index: 10; grid-template-columns: minmax(0, 1fr) 330px; }
+  #stage { overflow: auto; background: #0d0f12; display: flex; align-items: flex-start; }
+  #svg { display: block; flex: none; margin: 0 auto; }
+  #side { background: var(--panel); border-left: 1px solid var(--line); padding: 12px; overflow: auto; }
+  #side h2 { font-size: 14px; margin: 14px 0 6px; }
+  #side .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  #side label { display: block; padding: 3px 0; cursor: pointer; }
+  #msg { min-height: 2.9em; margin-top: 10px; }
+  .part { fill: none; stroke: var(--out); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .part.off { stroke: var(--rej); stroke-dasharray: 6 5; }
+  .add { fill: none; stroke: #7CFC00; stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .sub { fill: none; stroke: #ff4fd8; stroke-width: 2; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+  .other { fill: none; stroke: #ffd54a; stroke-width: 1.5; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .other.on { stroke: #7CFC00; stroke-width: 2; stroke-dasharray: none; }
+  .draft { fill: none; stroke: #fff; stroke-width: 2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .pick .part, .pick .add, .pick .sub { fill: rgba(255,255,255,0.001); pointer-events: all; cursor: pointer; }
+  .pickm .other { fill: rgba(255,255,255,0.001); pointer-events: all; cursor: pointer; }
+  .hide .part, .hide .add, .hide .sub, .hide .other { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>식물 마스크 확인 + 보이는 상태</h1>
+  <button id="connect">labels 폴더 연결</button>
+  <span id="conn" class="muted">연결 안 됨 — 저장되지 않습니다</span>
+  <span id="count"></span>
+  <label class="muted">보기 <select id="filter">
+    <option value="random">무작위 표본</option><option value="todo">무작위 중 아직 안 한 것</option>
+    <option value="picked">내가 고른 것</option><option value="rest">고를 후보 (나머지 전체)</option>
+  </select></label>
+  <button id="download" title="폴더 연결이 안 될 때: 지금까지의 답을 JSON 두 개로 내려받기">답 내려받기</button>
+  <span class="muted"><kbd>←</kbd><kbd>→</kbd> 이동 · <kbd>Enter</kbd> 열기 · 설명: docs/plant_state_labelling.md</span>
+</header>
+<div id="grid"></div>
+<div id="work">
+  <div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"><image id="img"/><g id="ov"></g></svg></div>
+  <div id="side">
+    <div><b id="wid"></b> <span id="wmeta" class="muted"></span></div>
+    <h2>1. 마스크 (하늘색 선 = 제안)</h2>
+    <div class="row">
+      <button data-v="ok"><kbd>1</kbd> 맞음</button><button data-v="edited"><kbd>2</kbd> 고침</button><button data-v="rejected"><kbd>3</kbd> 버림</button>
+    </div>
+    <div class="muted" style="margin-top:6px">고침은 잎이 통째로 빠졌거나 화분·흙·옆 포기가 들어간 때만. 잎자루는 넣지 않습니다.</div>
+    <div class="row" style="margin-top:6px">
+      <button data-t="toggle" title="들어가면 안 되는 잎(옆 포기 등)을 눌러 뺍니다. 다시 누르면 되돌립니다. 그린 선도 눌러서 지웁니다">잎 빼기 / 되돌리기</button>
+      <button data-t="add" title="빠진 잎의 둘레를 점으로 찍습니다. 두 번 누르면 끝">빠진 잎 그리기</button>
+      <button data-t="merge" title="이 포기의 잎인데 옆 포기 것으로 나뉘어 빠진 잎 마스크(노란 점선)를 눌러 합칩니다. 다시 누르면 되돌립니다">옆 잎 마스크 합치기</button>
+      <button data-t="sub" title="화분·흙처럼 빼야 할 곳의 둘레를 점으로 찍습니다. 두 번 누르면 끝">뺄 곳 그리기</button>
+    </div>
+    <h2>2. 보이는 상태 (해당하는 것 모두)</h2>
+    <div id="states"></div>
+    <div class="row" style="margin-top:6px"><button data-t="worst">가장 심한 곳 찍기 (선택)</button></div>
+    <h2>저장</h2>
+    <div class="row"><button id="save"><kbd>Enter</kbd> 저장하고 다음</button><button id="clear"><kbd>U</kbd> 답 지우기</button></div>
+    <div id="msg" class="muted"></div>
+    <div class="muted" style="margin-top:10px"><kbd>H</kbd> 선 숨기기 · <kbd>Z</kbd> 크게 · <kbd>←</kbd><kbd>→</kbd> 저장 없이 이동 · <kbd>Backspace</kbd> 찍은 점 하나 취소 · <kbd>Esc</kbd> 그리기 취소 / 닫기</div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+// Owner-only page: per canopy, (1) is the proposed plant mask right, (2) which states does the owner see.
+// It shows the crop and the proposal outline only: no colour value, heatmap or score.
+// Answers: one JSON per crop in <labels>/plant_mask/human/ and <labels>/plant_state/human/.
+const D = window.PLANT_DATA, ITEMS = D.items;
+const STATE = {brown_dry: ["Q", "갈색·마른 부위"], yellow: ["W", "노란 부위"], pale: ["E", "옅은(바랜) 부위"],
+               dark_spots: ["R", "검은·짙은 반점"], leaf_curl: ["T", "잎 말림"], none: ["N", "이상 없음"], unknown: ["M", "모름"]};
+const ALONE = ["none", "unknown"], VNAME = {ok: "맞음", edited: "고침", rejected: "버림"};
+const GNAME = {variegated: "무늬종", non_variegated: "비무늬종"};
+const masks = {}, states = {};          // saved answers by crop_id
+let dirs = null, sel = 0, shown = [], cur = null, draft = null, tool = null, poly = [], zoom = false, hidden = false;
+const $ = id => document.getElementById(id);
+const say = (text, warn) => { $("msg").textContent = text; $("msg").className = warn ? "warn" : "muted"; };
+
+function take(store, a) {
+  if (!a || !a.crop_id || !a.saved_at) return;
+  const old = store[a.crop_id];
+  if (!old || String(a.saved_at) >= String(old.saved_at)) store[a.crop_id] = a;
+}
+async function readDir(dir, store, task) {
+  for await (const [name, fh] of dir.entries()) {
+    if (fh.kind !== "file" || !name.endsWith(".json")) continue;
+    try {
+      const doc = JSON.parse(await (await fh.getFile()).text());
+      for (const a of Array.isArray(doc) ? doc : [doc]) if (a && a.task === task) take(store, a);
+    } catch (e) {}
+  }
+  for (const k of Object.keys(store)) if (store[k].cleared) delete store[k];
+}
+async function connect() {
+  const c = $("conn");
+  if (!window.showDirectoryPicker) { c.textContent = "이 브라우저는 폴더 저장을 못 합니다 (Chrome·Edge 사용) — '답 내려받기'를 쓰세요"; c.className = "warn"; return; }
+  const h = await window.showDirectoryPicker({mode: "readwrite"});
+  if (h.name !== "labels") { c.textContent = `'${h.name}' 폴더입니다. ${D.labels_root} 를 고르세요`; c.className = "warn"; return; }
+  const sub = async task => (await (await h.getDirectoryHandle(task, {create: true})).getDirectoryHandle("human", {create: true}));
+  dirs = {plant_mask: await sub("plant_mask"), plant_state: await sub("plant_state")};
+  await readDir(dirs.plant_mask, masks, "plant_mask"); await readDir(dirs.plant_state, states, "plant_state");
+  c.textContent = `연결됨: ${D.labels_root} (읽은 답 ${Object.keys(states).length}개)`; c.className = "muted"; applyFilter();
+}
+async function write(task, a) {
+  if (!dirs) return false;
+  const fh = await dirs[task].getFileHandle(a.crop_id + ".json", {create: true});
+  const w = await fh.createWritable(); await w.write(JSON.stringify(a, null, 1)); await w.close(); return true;
+}
+
+const done = it => !!(masks[it.crop_id] && states[it.crop_id]);
+const picked = it => !it.random && done(it);
+function applyFilter() {
+  const f = $("filter").value, keep = ITEMS[shown[sel]];
+  shown = ITEMS.map((it, i) => [it, i]).filter(([it]) => f === "random" ? it.random : f === "todo" ? it.random && !done(it) :
+          f === "picked" ? picked(it) : !it.random && !done(it)).map(([, i]) => i);
+  sel = Math.max(0, keep ? shown.indexOf(ITEMS.indexOf(keep)) : 0); render();
+}
+function counts() {
+  const r = ITEMS.filter(it => it.random);
+  $("count").innerHTML = `무작위 <b>${r.filter(done).length}</b> / ${r.length} · 내가 고른 것 <b>${ITEMS.filter(picked).length}</b> / ${D.pick_max}`;
+}
+function render() {
+  const g = $("grid"); g.innerHTML = "";
+  shown.forEach((i, k) => {
+    const it = ITEMS[i], m = masks[it.crop_id];
+    const t = document.createElement("div"); t.className = "tile" + (k === sel ? " sel" : ""); t.id = "t" + k;
+    t.innerHTML = `<img loading="lazy" src="${it.thumb}" alt="${it.crop_id}"><div class="cap"><span>${it.crop_id} · ${GNAME[it.group]}</span>` +
+      (done(it) ? `<span class="badge b-${m.verdict}">${VNAME[m.verdict]}</span>` : `<span class="muted">미정</span>`) + `</div>`;
+    t.onclick = () => { sel = k; openWork(); };
+    g.appendChild(t);
+  });
+  if (!shown.length) g.innerHTML = `<div class="muted">이 보기에는 항목이 없습니다.</div>`;
+  counts();
+  const s = $("t" + sel); if (s) s.scrollIntoView({block: "nearest"});
+}
+
+// ---- work view
+function openWork() {
+  cur = ITEMS[shown[sel]]; if (!cur) return;
+  const m = masks[cur.crop_id], s = states[cur.crop_id];
+  draft = {verdict: m ? m.verdict : null, removed: new Set(m ? m.removed_parts : []),
+           merged: new Set(m ? (m.merged_parts || []).map(p => p.leaf_id) : []), added: m ? m.added.map(p => p.slice()) : [],
+           subtracted: m ? m.subtracted.map(p => p.slice()) : [], states: new Set(s ? s.states : []), worst: s ? s.worst_spot : null};
+  tool = null; poly = [];
+  $("wid").textContent = cur.crop_id;
+  $("wmeta").textContent = `${GNAME[cur.group]} · ${cur.random ? "무작위 표본" : "내가 고름"} · ${sel + 1} / ${shown.length}`;
+  $("work").style.display = "grid";
+  say(done(cur) ? "저장된 답을 불러왔습니다." : "");
+  draw();
+}
+function closeWork() { $("work").style.display = "none"; cur = null; applyFilter(); }
+const pts = p => p.map(q => q.join(",")).join(" ");
+function draw() {
+  const W = cur.crop[2] - cur.crop[0], H = cur.crop[3] - cur.crop[1], svg = $("svg"), st = $("stage");
+  const fit = Math.min(st.clientWidth / W, st.clientHeight / H) * (zoom ? 2.5 : 1);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W * fit); svg.setAttribute("height", H * fit);
+  svg.setAttribute("class", (tool === "toggle" ? "pick " : tool === "merge" ? "pickm " : "") + (hidden ? "hide" : ""));
+  svg.style.cursor = tool && tool !== "toggle" && tool !== "merge" ? "crosshair" : "default";
+  const r = Math.max(W, H) / 150;
+  const img = $("img");   // the photo crop stays in place; only the lines are redrawn
+  if (img.getAttribute("href") !== cur.full) { img.setAttribute("href", cur.full); img.setAttribute("width", W); img.setAttribute("height", H); }
+  let s = "";
+  for (const p of cur.parts) for (const q of p.polygons)
+    s += `<polygon class="part${draft.removed.has(p.leaf_id) ? " off" : ""}" data-leaf="${p.leaf_id}" points="${pts(q)}"/>`;
+  for (const p of cur.others || []) if (tool === "merge" || draft.merged.has(p.leaf_id)) for (const q of p.polygons)   // candidates only while merging
+    s += `<polygon class="other${draft.merged.has(p.leaf_id) ? " on" : ""}" data-other="${p.leaf_id}" points="${pts(q)}"/>`;
+  draft.added.forEach((q, i) => { s += `<polygon class="add" data-add="${i}" points="${pts(q)}"/>`; });
+  draft.subtracted.forEach((q, i) => { s += `<polygon class="sub" data-sub="${i}" points="${pts(q)}"/>`; });
+  if (poly.length) s += `<polyline class="draft" points="${pts(poly)}"/>` + poly.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${r / 2}" fill="#fff"/>`).join("");
+  if (draft.worst) s += `<circle cx="${draft.worst[0]}" cy="${draft.worst[1]}" r="${r}" fill="none" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/>` +
+                        `<circle cx="${draft.worst[0]}" cy="${draft.worst[1]}" r="${r}" fill="none" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
+  $("ov").innerHTML = s;
+  document.querySelectorAll("#side [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === draft.verdict));
+  document.querySelectorAll("#side [data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === tool));
+  document.querySelectorAll("#states input").forEach(c => { c.checked = draft.states.has(c.value); });
+}
+const edits = () => draft.removed.size + draft.merged.size + draft.added.length + draft.subtracted.length;
+function setVerdict(v) {
+  if (v === "ok" && edits()) { draft.removed.clear(); draft.merged.clear(); draft.added = []; draft.subtracted = []; say("맞음: 고친 내용을 지우고 제안 그대로 둡니다."); }
+  if (v !== "edited" && tool !== "worst") { tool = null; poly = []; }
+  draft.verdict = v; draw();
+}
+function setTool(t) {
+  tool = tool === t ? null : t; poly = [];
+  if (tool && tool !== "worst") draft.verdict = "edited";
+  say({toggle: "뺄 잎을 누르세요. 다시 누르면 되돌립니다. 그린 선도 눌러서 지웁니다.", add: "빠진 잎의 둘레를 점으로 찍고, 두 번 눌러 끝냅니다.",
+       merge: (cur.others || []).length ? "이 포기의 잎인데 빠진 마스크(노란 점선)를 눌러 합칩니다. 다시 누르면 되돌립니다." : "이 조각에는 합칠 다른 잎 마스크가 없습니다. '빠진 잎 그리기'를 쓰세요.",
+       sub: "빼야 할 곳의 둘레를 점으로 찍고, 두 번 눌러 끝냅니다.", worst: "가장 심한 곳을 한 번 누르세요."}[tool] || "");
+  draw();
+}
+function toggleState(k) {
+  if (draft.states.has(k)) draft.states.delete(k);
+  else { if (ALONE.includes(k)) draft.states.clear(); else ALONE.forEach(a => draft.states.delete(a)); draft.states.add(k); }
+  draw();
+}
+function at(e) {
+  const svg = $("svg"), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  return [Math.round(q.x), Math.round(q.y)];
+}
+function finishPoly() {
+  if (poly.length >= 3) (tool === "add" ? draft.added : draft.subtracted).push(poly);
+  else say("점이 3개보다 적어 버렸습니다.", true);
+  poly = []; draw();
+}
+$("svg").addEventListener("click", e => {
+  if (!cur || !tool) return;
+  if (tool === "worst") { draft.worst = at(e); tool = null; say("가장 심한 곳을 찍었습니다."); }
+  else if (tool === "toggle") {
+    const d = e.target.dataset;
+    if (d.leaf) draft.removed.has(d.leaf) ? draft.removed.delete(d.leaf) : draft.removed.add(d.leaf);
+    else if (d.add) draft.added.splice(+d.add, 1);
+    else if (d.sub) draft.subtracted.splice(+d.sub, 1);
+  } else if (tool === "merge") {
+    const id = e.target.dataset.other;
+    if (id) draft.merged.has(id) ? draft.merged.delete(id) : draft.merged.add(id);
+  } else if (e.detail > 1) return finishPoly();   // second click of a double click: the point is already in
+  else poly.push(at(e));
+  draw();
+});
+
+async function saveCurrent() {
+  if (!cur) return;
+  if (poly.length) return say("그리던 선을 먼저 끝내거나(두 번 누르기) Esc로 취소하세요.", true);
+  if (!draft.verdict) return say("마스크를 먼저 정하세요: 1 맞음 / 2 고침 / 3 버림", true);
+  if (draft.verdict === "edited" && !edits()) return say("고침인데 고친 곳이 없습니다. 맞음이면 1을 누르세요.", true);
+  if (draft.verdict !== "rejected" && !draft.states.size) return say("보이는 상태를 하나 이상 고르세요 (이상 없음 N, 모름 M 포함).", true);
+  if (!cur.random && !picked(cur) && ITEMS.filter(picked).length >= D.pick_max) return say(`직접 고르는 것은 ${D.pick_max}개까지입니다.`, true);
+  const now = new Date().toISOString(), sample = cur.random ? "random" : "picked_by_owner";
+  const base = {crop_id: cur.crop_id, photo_id: cur.photo_id, canopy_id: cur.canopy_id, sample, saved_at: now};
+  const m = {schema: "plant-mask-human-1", task: "plant_mask", ...base, verdict: draft.verdict, proposal: D.proposal, proposal_sha256: cur.proposal_sha256,
+             removed_parts: [...draft.removed].sort(),
+             merged_parts: (cur.others || []).filter(p => draft.merged.has(p.leaf_id)), added: draft.added, subtracted: draft.subtracted,
+             coordinates: "crop pixels; crop origin in the photo = crop[0], crop[1]", crop: cur.crop};
+  const s = {schema: "plant-state-human-1", task: "plant_state", ...base, group: cur.group, states: Object.keys(STATE).filter(k => draft.states.has(k)),
+             worst_spot: draft.worst, coordinates: "crop pixels", crop: cur.crop};
+  masks[cur.crop_id] = m; states[cur.crop_id] = s;
+  const ok = (await write("plant_mask", m)) && (await write("plant_state", s));
+  counts();
+  if (sel < shown.length - 1) { sel++; openWork(); } else { cur = ITEMS[shown[sel]]; draw(); }
+  say(ok ? "저장했습니다." : "연결 안 됨 — 답은 이 창에만 있습니다. labels 폴더를 연결하거나 '답 내려받기'를 쓰세요.", !ok);
+}
+async function clearCurrent() {
+  if (!cur) return;
+  const base = {crop_id: cur.crop_id, photo_id: cur.photo_id, canopy_id: cur.canopy_id, cleared: true, saved_at: new Date().toISOString()};
+  delete masks[cur.crop_id]; delete states[cur.crop_id];
+  await write("plant_mask", {schema: "plant-mask-human-1", task: "plant_mask", ...base, verdict: null});
+  await write("plant_state", {schema: "plant-state-human-1", task: "plant_state", ...base, states: null});
+  openWork(); say("이 포기의 답을 지웠습니다."); counts();
+}
+function step(d) { const n = sel + d; if (n < 0 || n >= shown.length) return; sel = n; cur ? openWork() : render(); }
+
+$("states").innerHTML = D.states.map(k => `<label><input type="checkbox" value="${k}"> <kbd>${STATE[k][0]}</kbd> ${STATE[k][1]}</label>`).join("");
+$("states").addEventListener("change", e => toggleState(e.target.value));
+document.querySelectorAll("#side [data-v]").forEach(b => { b.onclick = () => setVerdict(b.dataset.v); });
+document.querySelectorAll("#side [data-t]").forEach(b => { b.onclick = () => setTool(b.dataset.t); });
+$("save").onclick = saveCurrent; $("clear").onclick = clearCurrent;
+$("connect").onclick = connect; $("filter").onchange = applyFilter;
+$("download").onclick = () => {
+  for (const [name, store] of [["plant_mask_answers.json", masks], ["plant_state_answers.json", states]]) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.values(store), null, 1)], {type: "application/json"})); a.download = name; a.click();
+  }
+};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toUpperCase(), stateKey = Object.keys(STATE).find(s => STATE[s][0] === k);
+  if (!cur) {
+    if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "Enter") openWork(); else return;
+  } else if (e.key === "Escape") { if (poly.length || tool) { poly = []; tool = null; say(""); draw(); } else closeWork(); }
+  else if (e.key === "Backspace" && poly.length) { poly.pop(); draw(); }
+  else if (e.key === "Enter") saveCurrent();
+  else if ("123".includes(e.key)) setVerdict(["ok", "edited", "rejected"][+e.key - 1]);
+  else if (stateKey && D.states.includes(stateKey)) toggleState(stateKey);
+  else if (k === "H") { hidden = !hidden; draw(); }
+  else if (k === "Z") { zoom = !zoom; draw(); }
+  else if (k === "U") clearCurrent();
+  else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1);
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("resize", () => { if (cur) draw(); });
+applyFilter();
+</script>
+</body>
+</html>

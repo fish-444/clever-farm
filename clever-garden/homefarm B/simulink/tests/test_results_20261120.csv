@@ -1,0 +1,7 @@
+id,pass,detail
+S1,1,"f 1048.69 wx 48.823 wy 27.463 d 209.74 sz 0.19071 (max rel 1.9e-05); bar h20 0.06304, h17 0.00000"
+S2,1,"got [0.157 0.433 0.755 0.986] want [0.16 0.43 0.76 1]"
+S3,NaN,"pending: tier1.py not present; shared_cases_in.csv and shared_cases_matlab_out.csv written"
+S4,1,"default: captures 4/4, resid max 0.0134 mm (bound 0.20), settle [0.1 0.1 0.1 0.1] s, session 41.23 s; harsh: captures 4/4, resid max 0.1159 mm (bound 0.20), settle [4.92 4.48 4.13 4.13] s, session 56.96 s;"
+S5,1,"inject 30 deg at 11.81 s (capture 11.21-12.41): violations 0, held 300 steps, moved in capture 0, final 30.0 deg, tilt at capture 3 30.0 deg"
+S6,1,"n 9, mean 8.0537 (set 8.00, 3s/sqrt(n) 0.1000), std 0.0843 (sigma 0.10), alerts 0/0"

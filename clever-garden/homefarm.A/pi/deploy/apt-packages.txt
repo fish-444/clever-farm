@@ -1,0 +1,8 @@
+# Debian packages the Pi needs (install once, needs sudo; setup.sh only checks them):
+#   sudo apt install -y $(grep -v '^#' pi/deploy/apt-packages.txt)
+python3-opencv
+python3-venv
+i2c-tools
+v4l-utils
+python3-lgpio
+python3-gpiozero

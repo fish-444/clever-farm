@@ -1,0 +1,13 @@
+# Step 1 (scaffold + ingest). Tested with Python 3.13.3, Pillow 13.0.0, jsonschema 4.26.0, pytest 9.2.0.
+Pillow
+jsonschema
+pytest
+# Optional: lets the ingest read iPhone HEIC files. Without it a HEIC photo is listed as unreadable.
+pillow-heif
+# Step 2: masks <-> polygons, and the tests.
+opencv-python
+numpy
+# Photo sort (phone_analysis.sort.proposals): zero-shot proposals. Tested with open_clip_torch 4.2.2, torch 2.15.0.
+open_clip_torch
+# Step 2, only for the real providers (sam_box_prompt, sam_auto, h2_tomato); see README. Not needed by the tests.
+# torch, torchvision (the build that matches torch), ultralytics; the sam2 code is read from the Tomato 3D folder.

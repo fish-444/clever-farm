@@ -1,0 +1,18 @@
+{
+  "_comment": "Values of homefarm.C alocasia-farm/watering.py (decision D49). The month values are provisional (잠정 프로필): horticultural rule of thumb for a moisture-loving plant in a living room, not measured data. Change values here, not in code.",
+  "soil_adjust": { "건조": -1, "일반": 0, "과습": 1 },
+  "soil_default": "일반",
+  "soil_label": { "건조": "빨리 마름", "일반": "보통", "과습": "잘 안 마름" },
+  "fallback_days": 3,
+  "min_interval": 1,
+  "max_interval": 30,
+  "profile_crops": ["alocasia"],
+  "default_profile": {
+    "source": "잠정값 (습생·거실)",
+    "provisional": true,
+    "group": "습생",
+    "place": "거실",
+    "base_interval_days": 5,
+    "by_month": { "1": 8, "2": 8, "3": 6, "4": 5, "5": 4, "6": 3, "7": 3, "8": 3, "9": 4, "10": 5, "11": 6, "12": 8 }
+  }
+}

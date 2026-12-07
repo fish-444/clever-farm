@@ -1,0 +1,103 @@
+{
+  "_note": "Photo-sort sources (read only; originals are never moved, renamed or deleted). Order matters: when two files have the same content, the file from the earlier source is the main one. rule = class given by source (label_source rule_source). screenshot_rule = PNGs of a phone-screen width become 'other' (rule_screenshot). enabled=false sources are skipped.",
+  "output_root": "data/sorted",
+  "preview_px": 384,
+  "image_ext": [".jpg", ".jpeg", ".png", ".heic", ".heif"],
+  "video_ext": [".mov", ".mp4"],
+  "screenshot": {
+    "ext": [".png"],
+    "widths_px": [1179, 1170, 1284, 1125, 1080, 828, 750],
+    "_note": "Assumed: iPhone / Android screen widths. A PNG with one of these widths in a source with screenshot_rule is a screenshot. The owner can correct it on the review page."
+  },
+  "sources": [
+    {
+      "name": "phone_export",
+      "id_prefix": "ph",
+      "path": "C:/Users/sho36/Downloads/Photos-1-001",
+      "rule": null,
+      "screenshot_rule": true,
+      "enabled": true
+    },
+    {
+      "name": "alocasia_set",
+      "id_prefix": "al",
+      "path": "C:/Users/sho36/Downloads/데이터-1-001",
+      "rule": null,
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "tomato_tray",
+      "id_prefix": "tr",
+      "path": "C:/Users/sho36/Downloads/jpg",
+      "rule": "tomato_whole",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "charuco_board",
+      "id_prefix": "cb",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토 촬영",
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true,
+      "_note": "Owner answers (2026-11-23): board photos. rule_proposal = only a proposal; the owner confirms each photo on the review page (a stray non-board photo may be inside)."
+    },
+    {
+      "name": "charuco_t2_a",
+      "id_prefix": "ba",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001",
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "charuco_t2_b",
+      "id_prefix": "bb",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (1)",
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "charuco_t2_c",
+      "id_prefix": "bc",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (2)",
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "charuco_t2_d",
+      "id_prefix": "bd",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)",
+      "exclude_subdirs": ["cm 몇장"],
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "charuco_t2_e",
+      "id_prefix": "be",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (4)",
+      "rule": null,
+      "rule_proposal": "tomato_individual",
+      "screenshot_rule": false,
+      "enabled": true
+    },
+    {
+      "name": "tomato2_cm",
+      "id_prefix": "cm",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)/cm 몇장",
+      "rule": null,
+      "screenshot_rule": false,
+      "enabled": true,
+      "_note": "Mixed photos (alocasia, hand-held tomato, ruler): no rule; zero-shot proposal + owner review."
+    }
+  ]
+}

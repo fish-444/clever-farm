@@ -1,0 +1,43 @@
+# Data, results and weights: kept off GitHub (see DATA_MANIFEST.md)
+data/
+runs/
+models/
+_ref/
+app_data/
+results/
+logs/
+_backup*/
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.npz
+
+# Simulink build output
+slprj/
+*.slxc
+*.asv
+*.autosave
+
+# Dependencies, build output, caches
+node_modules/
+.next/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+*.log
+
+# Secrets and local settings: never committed
+.env*
+!.env*.example
+!**/.env*.example
+farm_env.bat
+api.txt
+.claude/settings.local.json
+.claude/worktrees/
+*.db
+*.db-journal
+*.db-wal

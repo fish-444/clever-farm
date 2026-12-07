@@ -1,0 +1,17 @@
+{
+  "_comment": "Kakao login settings (homefarm.D auth). Secrets are NOT here: they come from environment variables only (see docs/30_kakao_login.md).",
+  "session_cookie": "hf_session",
+  "session_days": 30,
+  "_session_days_note": "proposal (제안), owner decides",
+  "state_cookie": "hf_oauth_state",
+  "state_max_age_s": 600,
+  "kakao_authorize_url": "https://kauth.kakao.com/oauth/authorize",
+  "kakao_token_url": "https://kauth.kakao.com/oauth/token",
+  "kakao_user_url": "https://kapi.kakao.com/v2/user/me",
+  "http_timeout_s": 10,
+  "after_login_path": "/",
+  "login_page_path": "/auth/login",
+  "app_name": "홈팜",
+  "db_env_var": "FARM_DB",
+  "db_path_default": "C:/homefarm_data/homefarm_d.db"
+}

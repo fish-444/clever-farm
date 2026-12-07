@@ -1,0 +1,14 @@
+{
+  "id": "dolgfish/roboflow",
+  "title": "roboflow",
+  "code_file": "roboflow.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "id_no": 149979283
+}

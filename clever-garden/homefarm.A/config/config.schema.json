@@ -1,0 +1,782 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Homefarm config (draft 0.1, finalised in step 2)",
+  "description": "Two more rules are checked in pi/config_loader.py: no secret-like key names, and the GPIO pin check (pi/hw/pins.py).",
+  "type": "object",
+  "required": [
+    "schema_version", "device_id", "device", "runtime", "capture", "camera_plate", "calibration",
+    "rig", "camera_lock", "motion", "led_tilt", "water_level", "bed_markers", "rail_calibration", "scan",
+    "capture_loop", "phone_mode", "photometric", "color_ref", "flat_field", "color_calib", "ambient", "depth", "mosaic", "step1", "pot_detector", "step_block", "sensors", "led", "clock", "heights", "grade", "alerts", "transfer", "analysis_host", "models"
+  ],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "device_id": {"type": "string"},
+    "device": {
+      "type": "object",
+      "required": ["hostname", "user", "os", "python", "ram_gb"],
+      "properties": {
+        "hostname": {"type": "string"},
+        "user": {"type": "string"},
+        "os": {"type": "string"},
+        "python": {"type": "string"},
+        "ram_gb": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "required": ["mode"],
+      "properties": {"mode": {"enum": ["pi", "pc_sim"]}}
+    },
+    "capture": {
+      "type": "object",
+      "required": ["times", "cameras"],
+      "properties": {
+        "times": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        },
+        "cameras": {
+          "type": "object",
+          "required": ["cam01", "cam02"],
+          "additionalProperties": {
+            "type": "object",
+            "required": ["path", "width", "height", "auto_focus", "auto_white_balance", "auto_exposure"],
+            "properties": {
+              "path": {"type": ["string", "null"]},
+              "width": {"type": "integer", "minimum": 1},
+              "height": {"type": "integer", "minimum": 1},
+              "auto_focus": {"type": "boolean"},
+              "auto_white_balance": {"type": "boolean"},
+              "auto_exposure": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "camera_plate": {
+      "type": "object",
+      "required": ["offsets_cm", "height_above_plant_top_cm", "fov_deg"]
+    },
+    "calibration": {
+      "type": "object",
+      "required": [
+        "current_id", "board", "capture", "cameras", "pi_script_path", "pi_calib_dir",
+        "session_root", "advice", "preview_lines", "gates", "rail_sweep", "auto_activate"
+      ],
+      "properties": {
+        "current_id": {"type": ["string", "null"]},
+        "rail_current_id": {"type": ["string", "null"]},
+        "rail_sweep": {
+          "type": "object",
+          "required": ["wedge_deg", "placements"],
+          "properties": {
+            "_status": {"$ref": "#/$defs/status"},
+            "wedge_deg": {"type": ["number", "null"], "exclusiveMinimum": 0, "exclusiveMaximum": 90},
+            "placements": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+          }
+        },
+        "auto_activate": {"type": "boolean"},
+        "auto_capture": {
+          "type": "object",
+          "required": ["frames_per_view", "frame_interval_s", "max_frames", "tilt_bin_deg"],
+          "properties": {
+            "frames_per_view": {"type": "integer", "minimum": 2},
+            "frame_interval_s": {"type": "number", "minimum": 0},
+            "max_frames": {"type": "integer", "minimum": 1},
+            "tilt_bin_deg": {"type": "number", "exclusiveMinimum": 0},
+            "_validated": {"type": "boolean"}
+          }
+        },
+        "intrinsics_current_id": {"type": ["string", "null"]},
+        "board": {
+          "type": "object",
+          "required": [
+            "type", "dictionary", "squares_x", "squares_y", "square_mm_nominal", "marker_mm_nominal",
+            "square_mm_measured", "page_mm", "dpi", "scale_bar_mm"
+          ],
+          "properties": {
+            "type": {"enum": ["charuco"]},
+            "dictionary": {"type": "string", "pattern": "^DICT_"},
+            "squares_x": {"type": "integer", "minimum": 3},
+            "squares_y": {"type": "integer", "minimum": 3},
+            "square_mm_nominal": {"type": "number", "exclusiveMinimum": 0},
+            "marker_mm_nominal": {"type": "number", "exclusiveMinimum": 0},
+            "square_mm_measured": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "page_mm": {"$ref": "#/$defs/positive_pair"},
+            "dpi": {"type": "number", "exclusiveMinimum": 0},
+            "scale_bar_mm": {"type": "number", "exclusiveMinimum": 0}
+          }
+        },
+        "capture": {
+          "type": "object",
+          "required": ["width", "height", "fourcc", "warmup_frames", "device_glob"],
+          "properties": {
+            "width": {"type": "integer", "minimum": 1},
+            "height": {"type": "integer", "minimum": 1},
+            "fourcc": {"type": "string", "pattern": "^[A-Z0-9]{4}$"},
+            "warmup_frames": {"type": "integer", "minimum": 0},
+            "device_glob": {"type": "string", "pattern": "^/dev/[A-Za-z0-9_./*-]+$"}
+          }
+        },
+        "cameras": {
+          "type": "object",
+          "required": ["cam01", "cam02"],
+          "additionalProperties": false,
+          "properties": {
+            "cam01": {"$ref": "#/$defs/calib_camera"},
+            "cam02": {"$ref": "#/$defs/calib_camera"}
+          }
+        },
+        "pi_script_path": {"type": "string", "pattern": "^/"},
+        "pi_calib_dir": {"type": "string", "pattern": "^/"},
+        "session_root": {"type": "string", "minLength": 1},
+        "advice": {
+          "type": "object",
+          "required": ["tilt_deg"],
+          "properties": {"tilt_deg": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 90}}
+        },
+        "preview_lines": {"type": "integer", "minimum": 1},
+        "gates": {
+          "type": "object",
+          "required": [
+            "min_corners_per_view", "min_sharpness", "coverage_grid", "drop_error_factor",
+            "intrinsics", "stereo", "_validated"
+          ],
+          "properties": {
+            "min_corners_per_view": {"type": "integer", "minimum": 4},
+            "min_sharpness": {"type": "number", "minimum": 0},
+            "coverage_grid": {
+              "type": "array", "minItems": 2, "maxItems": 2,
+              "items": {"type": "integer", "minimum": 1}
+            },
+            "drop_error_factor": {"type": "number", "exclusiveMinimum": 1},
+            "still_px": {"type": "number", "exclusiveMinimum": 0},
+            "intrinsics": {
+              "type": "object",
+              "required": [
+                "min_views", "target_views", "min_coverage_cells", "max_heldout_rms_px",
+                "good_heldout_rms_px", "holdout_ratio", "holdout_seed", "coverage_report_grid",
+                "tilt_target_deg", "distance_band_mm", "verify_factor", "verify_focal_rel"
+              ],
+              "properties": {
+                "min_views": {"type": "integer", "minimum": 1},
+                "target_views": {"$ref": "#/$defs/positive_pair"},
+                "min_coverage_cells": {"type": "integer", "minimum": 0},
+                "max_heldout_rms_px": {"type": "number", "exclusiveMinimum": 0},
+                "good_heldout_rms_px": {"type": "number", "exclusiveMinimum": 0},
+                "holdout_ratio": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+                "holdout_seed": {"type": "integer"},
+                "coverage_report_grid": {"$ref": "#/$defs/positive_pair"},
+                "tilt_target_deg": {"$ref": "#/$defs/positive_pair"},
+                "distance_band_mm": {"type": "number", "exclusiveMinimum": 0},
+                "verify_factor": {"type": "number", "exclusiveMinimum": 1},
+                "verify_focal_rel": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            "stereo": {
+              "type": "object",
+              "required": ["min_pairs", "max_rms_px", "max_epipolar_px", "holdout_ratio", "still_px"],
+              "properties": {
+                "min_pairs": {"type": "integer", "minimum": 1},
+                "max_rms_px": {"type": "number", "exclusiveMinimum": 0},
+                "max_epipolar_px": {"type": "number", "exclusiveMinimum": 0},
+                "holdout_ratio": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+                "still_px": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            "_validated": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "rig": {
+      "type": "object",
+      "required": ["camera_gap_spacing_mm", "cam_y_mm", "lens_height_above_z0_mm", "bridge_above_led_mm", "frame_height_cm"],
+      "properties": {
+        "camera_gap_spacing_mm": {"$ref": "#/$defs/positive_or_null"},
+        "cam_y_mm": {
+          "type": "object",
+          "required": ["cam01", "cam02"],
+          "additionalProperties": {"type": "number"}
+        },
+        "lens_height_above_z0_mm": {"$ref": "#/$defs/positive_or_null"},
+        "bridge_above_led_mm": {"type": ["number", "null"]},
+        "frame_height_cm": {"$ref": "#/$defs/positive_or_null"}
+      }
+    },
+    "camera_lock": {
+      "type": "object",
+      "required": ["cam01", "cam02"],
+      "patternProperties": {
+        "^cam[0-9]+$": {
+          "type": "object",
+          "required": ["width", "height", "fourcc", "focus", "orientation"],
+          "properties": {
+            "width": {"type": "integer", "minimum": 1},
+            "height": {"type": "integer", "minimum": 1},
+            "fourcc": {"type": "string", "pattern": "^[A-Z0-9]{4}$"},
+            "focus": {"enum": ["fixed", "manual_taped", "auto_disabled"]},
+            "orientation": {"enum": ["long_side_along_y", "long_side_along_x"]}
+          }
+        }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "required": ["_status", "driver", "x_travel_mm", "home_end", "park_x_mm", "settle_s", "_validated"],
+      "not": {"anyOf": [
+        {"required": ["y_travel_mm"]}, {"required": ["steps_per_mm_y"]},
+        {"required": ["steps_per_mm_x"]}, {"required": ["max_speed_mm_s"]}
+      ]},
+      "$comment": "stepper-only keys (steps_per_mm_x, max_speed_mm_s) live in motion._obsolete since 2026-11-21 (D34); driver 'stepper' removed",
+      "properties": {
+        "_status": {"enum": ["undecided", "to_measure", "decided"]},
+        "driver": {"enum": ["sim", "dc_timed", null]},
+        "x_travel_mm": {"$ref": "#/$defs/positive_or_null"},
+        "home_end": {"enum": ["a", "b", null]},
+        "park_x_mm": {"type": ["number", "null"], "minimum": 0},
+        "settle_s": {"type": "number", "minimum": 0},
+        "dc": {
+          "type": "object",
+          "required": ["in_a_gpio", "in_b_gpio", "max_duty", "duty", "speed_mm_s", "home_drive_s", "move_timeout_factor"],
+          "properties": {
+            "motor": {"type": "string"},
+            "board": {"type": "string"},
+            "in_a_gpio": {"$ref": "#/$defs/gpio"},
+            "in_b_gpio": {"$ref": "#/$defs/gpio"},
+            "max_duty": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "duty": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1},
+            "speed_mm_s": {
+              "type": "object",
+              "required": ["+", "-"],
+              "additionalProperties": false,
+              "properties": {"+": {"$ref": "#/$defs/positive_or_null"}, "-": {"$ref": "#/$defs/positive_or_null"}}
+            },
+            "home_drive_s": {"$ref": "#/$defs/positive_or_null"},
+            "move_timeout_factor": {"type": "number", "minimum": 1},
+            "_validated": {"type": "boolean"}
+          }
+        },
+        "limit_switches": {"type": "null"},
+        "position_source": {"type": "string"},
+        "log_file": {"type": "string", "minLength": 1},
+        "_obsolete": {"type": "object"},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "led_tilt": {
+      "type": "object",
+      "required": [
+        "_status", "driver", "bars", "angle_min_deg", "angle_max_deg", "home_deg",
+        "tilt_requires_park", "safe_while_moving_deg", "park_tolerance_mm", "log_file", "_validated"
+      ],
+      "properties": {
+        "_status": {"enum": ["undecided", "to_measure", "decided"]},
+        "driver": {"enum": ["sim", "servo_hwpwm", "motor", null]},
+        "bars": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "angle_min_deg": {"type": ["number", "null"]},
+        "angle_max_deg": {"type": ["number", "null"]},
+        "home_deg": {"type": ["number", "null"]},
+        "servo": {
+          "type": "object",
+          "required": ["gpio", "pwm_chip", "pwm_channel", "freq_hz", "pulse_us_at_min_deg", "pulse_us_at_max_deg", "move_time_s", "hold_signal"],
+          "properties": {
+            "model": {"type": "string"},
+            "gpio": {"type": "object", "additionalProperties": {"$ref": "#/$defs/gpio"}},
+            "pwm_chip": {"type": ["integer", "null"], "minimum": 0},
+            "pwm_channel": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+            "freq_hz": {"type": "number", "exclusiveMinimum": 0},
+            "pulse_us_at_min_deg": {"$ref": "#/$defs/pulse_us"},
+            "pulse_us_at_max_deg": {"$ref": "#/$defs/pulse_us"},
+            "move_time_s": {"type": ["number", "null"], "minimum": 0},
+            "hold_signal": {"type": "boolean"}
+          }
+        },
+        "tilt_requires_park": {"type": "boolean"},
+        "safe_while_moving_deg": {"type": ["number", "null"]},
+        "park_tolerance_mm": {"type": "number", "minimum": 0},
+        "log_file": {"type": "string", "minLength": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "water_level": {
+      "type": "object",
+      "required": [
+        "_status", "sensor_type", "mount_height_mm", "samples", "max_spread_mm", "min_range_mm",
+        "log_file", "_validated"
+      ],
+      "properties": {
+        "_status": {"enum": ["undecided", "to_measure", "decided"]},
+        "sensor_type": {"enum": ["ultrasonic", null]},
+        "ultrasonic": {
+          "type": "object",
+          "required": ["trig_gpio", "echo_gpio", "temp_source", "echo_timeout_ms"],
+          "properties": {
+            "model": {"type": "string"},
+            "supply_v": {"type": "number"},
+            "trig_gpio": {"$ref": "#/$defs/gpio"},
+            "echo_gpio": {"$ref": "#/$defs/gpio"},
+            "temp_source": {"enum": ["aht_upper", "aht_lower"]},
+            "echo_timeout_ms": {"$ref": "#/$defs/positive_or_null"}
+          }
+        },
+        "mount_height_mm": {"$ref": "#/$defs/positive_or_null"},
+        "samples": {"type": "integer", "minimum": 1},
+        "max_spread_mm": {"type": "number", "minimum": 0},
+        "min_range_mm": {"type": ["number", "null"], "minimum": 0},
+        "log_file": {"type": "string", "minLength": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "bed_markers": {
+      "type": "object",
+      "required": [
+        "_status", "dictionary", "strips", "spacing_mm_nominal", "marker_mm_nominal",
+        "marker_mm_measured", "positions_x_mm", "z_offset_mm", "survey_id", "survey_ruler_flag_mm",
+        "min_visible_for_pose", "_validated"
+      ],
+      "properties": {
+        "_status": {"enum": ["undecided", "to_measure", "decided"]},
+        "dictionary": {"type": "string", "pattern": "^DICT_"},
+        "strips": {
+          "type": "object",
+          "required": ["front", "back"],
+          "additionalProperties": false,
+          "properties": {
+            "front": {"$ref": "#/$defs/marker_strip"},
+            "back": {"$ref": "#/$defs/marker_strip"}
+          }
+        },
+        "spacing_mm_nominal": {"type": "number", "exclusiveMinimum": 0},
+        "marker_mm_nominal": {"type": "number", "exclusiveMinimum": 0},
+        "marker_mm_measured": {"$ref": "#/$defs/positive_or_null"},
+        "positions_x_mm": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "patternProperties": {"^[0-9]+$": {"type": "number"}}
+        },
+        "z_offset_mm": {"type": ["number", "null"]},
+        "survey_id": {"type": ["string", "null"]},
+        "survey_ruler_flag_mm": {"type": "number", "exclusiveMinimum": 0},
+        "min_visible_for_pose": {"type": "integer", "minimum": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "rail_calibration": {
+      "type": "object",
+      "required": [
+        "step_mm", "shots_per_position", "both_directions", "approach_mm", "pair_spacing_mm",
+        "check_positions", "_validated"
+      ],
+      "properties": {
+        "step_mm": {"type": "number", "exclusiveMinimum": 0},
+        "shots_per_position": {"type": "integer", "minimum": 1},
+        "both_directions": {"type": "boolean"},
+        "approach_mm": {"type": "number", "minimum": 0},
+        "pair_spacing_mm": {"type": "array", "minItems": 1, "items": {"type": "number", "exclusiveMinimum": 0}},
+        "check_positions": {"type": "integer", "minimum": 2},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "scan": {
+      "type": "object",
+      "required": [
+        "overlap_target", "lock_exposure", "lock_white_balance", "bed_mm", "plane_z_mm", "root",
+        "carriage_sensor", "alert_px", "bundle_adjust", "_validated"
+      ],
+      "properties": {
+        "overlap_target": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+        "lock_exposure": {"type": "boolean"},
+        "lock_white_balance": {"type": "boolean"},
+        "bed_mm": {"$ref": "#/$defs/positive_pair"},
+        "plane_z_mm": {"type": "number"},
+        "root": {"type": "string", "minLength": 1},
+        "carriage_sensor": {"enum": ["aht_upper", "aht_lower", null]},
+        "alert_px": {"type": "number", "exclusiveMinimum": 0},
+        "bundle_adjust": {
+          "type": "object",
+          "required": ["use_features", "huber_px", "fix_intrinsics", "max_iterations", "ruler_sigma_mm"],
+          "properties": {
+            "use_features": {"type": "boolean"},
+            "huber_px": {"type": "number", "exclusiveMinimum": 0},
+            "fix_intrinsics": {"const": true},
+            "max_iterations": {"type": "integer", "minimum": 1},
+            "ruler_sigma_mm": {"type": "number", "exclusiveMinimum": 0}
+          }
+        },
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "capture_loop": {
+      "type": "object",
+      "required": [
+        "beta_positions_x_mm", "alpha_enabled", "alpha_max_extra_positions", "alpha_candidates",
+        "pot_seen_min_views", "consistent_mm", "pot_plane_z_mm", "_validated"
+      ],
+      "properties": {
+        "beta_positions_x_mm": {"type": ["array", "null"], "minItems": 1, "items": {"type": "number", "minimum": 0}},
+        "alpha_enabled": {"type": "boolean"},
+        "alpha_max_extra_positions": {"type": "integer", "minimum": 0},
+        "alpha_candidates": {"type": "integer", "minimum": 2},
+        "pot_seen_min_views": {"type": "integer", "minimum": 1},
+        "consistent_mm": {"type": "number", "exclusiveMinimum": 0},
+        "pot_plane_z_mm": {"type": "number"},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "phone_mode": {
+      "type": "object",
+      "required": ["max_photos", "min_markers_per_photo", "consistent_mm", "root", "_validated"],
+      "properties": {
+        "max_photos": {"type": "integer", "minimum": 1},
+        "min_markers_per_photo": {"type": "integer", "minimum": 1},
+        "consistent_mm": {"type": "number", "exclusiveMinimum": 0},
+        "root": {"type": "string", "minLength": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "photometric": {
+      "type": "object",
+      "required": ["cam01", "cam02", "lamp_state_for_capture"],
+      "$comment": "lamp_state_for_capture angles must be led_tilt.home_deg or led_tilt.safe_while_moving_deg: the bridge moves during a scan (Interlock, D25). Checked by the capture code, not by this schema",
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "cam01": {"$ref": "#/$defs/photometric_cam"},
+        "cam02": {"$ref": "#/$defs/photometric_cam"},
+        "search": {
+          "type": "object",
+          "required": ["target_level", "tolerance", "clip_level", "max_iterations"],
+          "properties": {
+            "target_level": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1},
+            "tolerance": {"type": "number", "exclusiveMinimum": 0},
+            "clip_level": {"type": "number", "exclusiveMinimum": 0, "maximum": 255},
+            "max_iterations": {"type": "integer", "minimum": 1},
+            "_validated": {"type": "boolean"}
+          }
+        },
+        "lamp_state_for_capture": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["relay_on", "led1_deg", "led3_deg"],
+              "properties": {
+                "relay_on": {"type": "boolean"},
+                "led1_deg": {"type": "number"},
+                "led3_deg": {"type": "number"}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "color_ref": {
+      "type": "object",
+      "required": ["type", "position", "patch_values"],
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "type": {"type": ["string", "null"]},
+        "position": {"type": ["string", "array", "object", "null"]},
+        "slot": {
+          "type": "object",
+          "required": ["marker_id", "patch_offset_mm", "patch_size_mm", "patches"],
+          "properties": {
+            "marker_id": {"type": "integer", "minimum": 0},
+            "patch_offset_mm": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+            "patch_size_mm": {"$ref": "#/$defs/positive_pair"},
+            "patches": {"type": "integer", "minimum": 1}
+          }
+        },
+        "patch_values": {"type": ["array", "object", "null"]}
+      }
+    },
+    "flat_field": {"$ref": "#/$defs/calib_ref"},
+    "color_calib": {"$ref": "#/$defs/calib_ref"},
+    "ambient": {
+      "type": "object",
+      "required": ["rule", "max_ambient_ratio"],
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "rule": {"const": "LED only during capture"},
+        "max_ambient_ratio": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "depth": {
+      "type": "object",
+      "required": [
+        "pair_spacings_mm", "max_disparity_px", "cross_lane_search_px", "max_plant_height_mm",
+        "max_source_disagreement_mm", "sgbm", "_validated"
+      ],
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "pair_spacings_mm": {"type": "array", "minItems": 1, "items": {"type": "number", "exclusiveMinimum": 0}},
+        "max_disparity_px": {"type": "integer", "minimum": 16, "multipleOf": 16},
+        "cross_lane_search_px": {"type": "integer", "minimum": 1},
+        "max_plant_height_mm": {"$ref": "#/$defs/positive_or_null"},
+        "max_source_disagreement_mm": {"$ref": "#/$defs/positive_or_null"},
+        "sgbm": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "mosaic": {
+      "type": "object",
+      "required": ["cell_mm", "blend"],
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "cell_mm": {"$ref": "#/$defs/positive_or_null"},
+        "blend": {"enum": ["nearest_view"]}
+      }
+    },
+    "step1": {
+      "type": "object",
+      "required": ["max_repeat_diff_cm", "color_drift_unit", "max_color_drift", "alignment_tol_mm", "_validated"],
+      "properties": {
+        "max_repeat_diff_cm": {"type": "number", "exclusiveMinimum": 0},
+        "color_drift_unit": {"enum": ["deltaE2000"]},
+        "max_color_drift": {"$ref": "#/$defs/positive_or_null"},
+        "alignment_tol_mm": {"$ref": "#/$defs/positive_or_null"},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "pot_detector": {
+      "type": "object",
+      "required": ["type", "max_grey", "min_area_px", "min_circularity", "_validated"],
+      "properties": {
+        "type": {"enum": ["dark_disc"]},
+        "max_grey": {"type": "integer", "minimum": 0, "maximum": 255},
+        "min_area_px": {"type": "number", "minimum": 1},
+        "min_circularity": {"type": "number", "minimum": 0, "maximum": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "step_block": {
+      "type": "object",
+      "required": [
+        "heights_cm_nominal", "heights_cm_measured", "required_placements", "max_abs_error_cm",
+        "min_points_per_step", "_validated"
+      ],
+      "properties": {
+        "heights_cm_nominal": {"type": "array", "minItems": 1, "items": {"type": "number", "exclusiveMinimum": 0}},
+        "heights_cm_measured": {"type": ["array", "null"], "items": {"type": "number", "exclusiveMinimum": 0}},
+        "required_placements": {"type": "array", "items": {"type": "string"}},
+        "max_abs_error_cm": {"type": "number", "exclusiveMinimum": 0},
+        "min_points_per_step": {"type": "integer", "minimum": 1},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "sensors": {
+      "type": "object",
+      "required": ["aht_upper", "aht_lower", "interval_min", "temp_offset", "rh_offset", "use_pressure"],
+      "properties": {
+        "aht_upper": {"$ref": "#/$defs/aht"},
+        "aht_lower": {"$ref": "#/$defs/aht"},
+        "interval_min": {"type": "integer", "minimum": 1},
+        "temp_offset": {"type": "number"},
+        "rh_offset": {"type": "number"},
+        "use_pressure": {"type": "boolean"}
+      }
+    },
+    "led": {
+      "type": "object",
+      "required": ["control", "schedule", "color_temp_k", "bars"],
+      "not": {"required": ["gpio_pin"]},
+      "$comment": "gpio_mosfet and led.gpio_pin removed 2026-11-21 (D32); the old pin sits in led._obsolete",
+      "properties": {
+        "control": {"enum": ["builtin_timer", "relay"]},
+        "relay": {
+          "type": "object",
+          "required": ["in1_gpio", "in2_gpio", "active_low"],
+          "properties": {
+            "module": {"type": "string"},
+            "in1_gpio": {"$ref": "#/$defs/gpio"},
+            "in2_gpio": {"$ref": "#/$defs/gpio"},
+            "in2_use": {"type": "string"},
+            "active_low": {"type": ["boolean", "null"]}
+          }
+        },
+        "_obsolete": {"type": "object"},
+        "schedule": {
+          "type": "object",
+          "required": ["on", "off"],
+          "properties": {
+            "on": {"type": ["string", "null"]},
+            "off": {"type": ["string", "null"]}
+          }
+        },
+        "color_temp_k": {"type": "number"},
+        "bars": {"type": "object"}
+      }
+    },
+    "power": {"type": "object", "$comment": "documentation only (D37)"},
+    "rtc": {
+      "type": "object",
+      "required": ["installed"],
+      "properties": {"installed": {"type": "boolean"}, "_status": {"enum": ["on_hold", "decided", "undecided"]}}
+    },
+    "clock": {
+      "type": "object",
+      "required": ["require_sync_for_capture", "_validated"],
+      "properties": {"require_sync_for_capture": {"type": "boolean"}, "_validated": {"type": "boolean"}}
+    },
+    "heights": {
+      "type": "object",
+      "required": ["rail_height_cm", "pot_rails_cm", "bar_height_above_rail_cm", "plate_height_above_rail_cm", "history"],
+      "properties": {
+        "rail_height_cm": {"type": ["number", "null"]},
+        "pot_rails_cm": {"type": "array", "items": {"type": ["number", "null"]}},
+        "bar_height_above_rail_cm": {"type": ["number", "null"]},
+        "plate_height_above_rail_cm": {"type": ["number", "null"]},
+        "history": {
+          "type": "array",
+          "items": {"type": "object", "required": ["date", "field", "old", "new"]}
+        }
+      }
+    },
+    "grade": {
+      "type": "object",
+      "required": ["zones", "table", "rules"],
+      "properties": {
+        "zones": {"type": "array", "items": {"type": "string"}},
+        "table": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["grade", "d_min_cm", "d_max_cm", "tilt_deg"],
+            "properties": {
+              "grade": {"type": "string"},
+              "d_min_cm": {"type": ["number", "null"]},
+              "d_max_cm": {"type": ["number", "null"]}
+            }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "required": [
+            "consecutive_days", "immediate_grades", "zone_diff_cm", "max_empty_depth_ratio",
+            "plant_min_height_cm", "top_percent", "_validated"
+          ],
+          "properties": {
+            "consecutive_days": {"type": "integer", "minimum": 1},
+            "immediate_grades": {"type": "array", "items": {"type": "string"}},
+            "zone_diff_cm": {"type": "number"},
+            "max_empty_depth_ratio": {"type": "number", "minimum": 0, "maximum": 1},
+            "plant_min_height_cm": {"type": "number"},
+            "top_percent": {"type": "number", "exclusiveMinimum": 0, "maximum": 100},
+            "_validated": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "alerts": {
+      "type": "object",
+      "required": [
+        "temp_high_c", "temp_low_c", "rh_high_pct", "rh_low_pct",
+        "disk_free_min_pct", "channel"
+      ],
+      "properties": {
+        "temp_high_c": {"type": "number"},
+        "temp_low_c": {"type": "number"},
+        "rh_high_pct": {"type": "number"},
+        "rh_low_pct": {"type": "number"},
+        "disk_free_min_pct": {"type": ["number", "null"]},
+        "channel": {"enum": ["telegram", null]}
+      }
+    },
+    "transfer": {
+      "type": "object",
+      "required": ["method", "pi_host", "pi_user", "pi_data_dir", "ssh_key_path", "pull_times"],
+      "properties": {
+        "method": {"enum": ["pc_pull_ssh"]},
+        "pi_host": {"type": "string", "minLength": 1},
+        "pi_user": {"type": "string", "minLength": 1},
+        "pi_data_dir": {"type": "string", "pattern": "^/"},
+        "pi_logs_dir": {"type": "string", "pattern": "^/"},
+        "ssh_key_path": {"type": ["string", "null"]},
+        "pull_times": {
+          "type": "array",
+          "items": {"type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        }
+      }
+    },
+    "analysis_host": {
+      "type": "object",
+      "required": ["type", "data_root"],
+      "properties": {
+        "type": {"enum": ["windows_pc"]},
+        "data_root": {"type": "string", "minLength": 1}
+      }
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "version", "file", "sha256", "input_size", "classes", "crop", "licence", "enabled"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string"},
+          "file": {"type": ["string", "null"]},
+          "sha256": {"type": ["string", "null"]},
+          "enabled": {"type": "boolean"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "positive_or_null": {"type": ["number", "null"], "exclusiveMinimum": 0},
+    "status": {"enum": ["undecided", "to_measure", "decided", "proposed"]},
+    "photometric_cam": {
+      "type": "object",
+      "required": ["exposure", "white_balance", "gain"],
+      "properties": {
+        "exposure": {"type": ["number", "null"]},
+        "white_balance": {"type": ["number", "null"]},
+        "gain": {"type": ["number", "null"]}
+      }
+    },
+    "calib_ref": {
+      "type": "object",
+      "required": ["calib_id"],
+      "properties": {
+        "_status": {"$ref": "#/$defs/status"},
+        "calib_id": {"type": ["string", "null"]},
+        "smooth_sigma_px": {"type": "number", "exclusiveMinimum": 0},
+        "_validated": {"type": "boolean"}
+      }
+    },
+    "gpio": {"type": "integer", "minimum": 0, "maximum": 27},
+    "pulse_us": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "number", "exclusiveMinimum": 0},
+        {"type": "object", "additionalProperties": {"type": ["number", "null"], "exclusiveMinimum": 0}}
+      ]
+    },
+    "marker_strip": {
+      "type": "object",
+      "required": ["ids", "y_mm", "z_mm", "x_start_mm"],
+      "properties": {
+        "ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "integer", "minimum": 0}},
+        "y_mm": {"type": ["number", "null"]},
+        "z_mm": {"type": "number"},
+        "x_start_mm": {"type": ["number", "null"]}
+      }
+    },
+    "positive_pair": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": {"type": "number", "exclusiveMinimum": 0}
+    },
+    "calib_camera": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {"path": {"type": ["string", "null"], "pattern": "^/dev/"}}
+    },
+    "aht": {
+      "type": "object",
+      "required": ["bus", "address"],
+      "properties": {
+        "bus": {"type": "integer"},
+        "address": {"type": "string", "pattern": "^0x[0-9a-fA-F]{2}$"}
+      }
+    }
+  }
+}

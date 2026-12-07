@@ -1,0 +1,304 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { Greenhouse, Plant, ScanRecord } from "@/lib/scan/contract";
+import { CROPS, cropLabel } from "@/lib/scan/crops";
+import { itemReason, placeLabel, type Choice, type ItemAction } from "@/lib/scan/logic";
+import { takenBackNote } from "@/lib/scan/remove-notes";
+import { getRepository } from "@/lib/scan/repository";
+import { MarkBadge, PlaceGrid } from "./parts";
+
+export const field = "h-12 w-full rounded-lg border bg-card px-3 text-base";
+export const sheetClass = "mx-auto max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]";
+
+function itemTitle(rec: ScanRecord, itemId: string, plants: Plant[]) {
+  const st = rec.items.find((x) => x.item_id === itemId)!;
+  const p = plants.find((x) => x.plant_id === st.plant_id);
+  return `${itemId}번 · ${placeLabel(st.row, st.slot)} · ${p?.name ?? cropLabel(st.crop)}`;
+}
+
+/** "확인 필요" items one at a time: reason line and only the choices that fit. */
+export function CheckSheet({
+  open,
+  onOpenChange,
+  gh,
+  plants,
+  rec,
+  startId,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  gh: Greenhouse;
+  plants: Plant[];
+  rec: ScanRecord;
+  startId: string | null;
+}) {
+  const queue = rec.items.filter((x) => x.mark === "needs_check").map((x) => x.item_id);
+  const [cur, setCur] = useState(startId);
+  const [mode, setMode] = useState<null | "link" | "crop" | "place">(null);
+  const [busy, setBusy] = useState(false);
+  const id = cur && queue.includes(cur) ? cur : queue[0];
+  const st = rec.items.find((x) => x.item_id === id);
+  const it = rec.scan.items.find((x) => x.item_id === id);
+
+  async function act(a: ItemAction) {
+    setBusy(true);
+    try {
+      await getRepository().applyOwnerAction(rec.scan_id, id, a);
+    } finally {
+      setBusy(false);
+    }
+    setMode(null);
+    const rest = queue.filter((x) => x !== id);
+    if (rest.length === 0) onOpenChange(false);
+    else setCur(rest[Math.min(queue.indexOf(id), rest.length - 1)]);
+  }
+
+  function later() {
+    setMode(null);
+    if (queue.length <= 1) onOpenChange(false);
+    else setCur(queue[(queue.indexOf(id) + 1) % queue.length]);
+  }
+
+  const reason = st && it ? itemReason(plants, it, st) : null;
+  const candidate = plants.find((p) => it?.candidate_plant_ids.includes(p.plant_id));
+  const label: Record<Choice, string> = {
+    confirm: it?.match === "ambiguous" && candidate ? `맞아요 — "${candidate.name}"` : "맞아요",
+    link: "다른 식물과 연결",
+    not_plant: "식물 아님",
+    crop: st?.crop == null ? "작물 고르기" : "작물 바꾸기",
+    place: "칸 바꾸기",
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className={sheetClass}>
+        <SheetHeader className="pb-0">
+          <SheetTitle className="text-lg font-bold">확인 필요 · 남은 {queue.length}개</SheetTitle>
+          <SheetDescription className="text-sm">고른 내용은 바로 저장돼요.</SheetDescription>
+        </SheetHeader>
+        {st && it && reason ? (
+          <div className="space-y-3 px-4">
+            <div className="flex items-center gap-2">
+              <b className="flex-1 text-base">{itemTitle(rec, id, plants)}</b>
+              <MarkBadge mark={st.mark} />
+            </div>
+            <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-[15px] text-warn">
+              {reason.text}
+            </p>
+            <div className="grid gap-2">
+              {reason.choices.map((c) => (
+                <Button
+                  key={c}
+                  size="lg"
+                  variant={c === "confirm" ? "default" : "outline"}
+                  disabled={busy}
+                  aria-expanded={c === "link" || c === "crop" || c === "place" ? mode === c : undefined}
+                  className="h-12 text-base"
+                  onClick={() =>
+                    c === "confirm" ? act({ kind: "confirm" }) : c === "not_plant" ? act({ kind: "not_plant" }) : setMode(mode === c ? null : c)
+                  }
+                >
+                  {label[c]}
+                </Button>
+              ))}
+            </div>
+            {reason.choices.includes("not_plant") && <p className="text-[13px] text-muted-foreground">식물 아님: {takenBackNote(getRepository().mode)}</p>}
+            {mode === "crop" && (
+              <div role="group" aria-label="작물" className="grid grid-cols-2 gap-2">
+                {CROPS.map((c) => (
+                  <Button key={c.id} variant="outline" className="h-12 text-base" disabled={busy} onClick={() => act({ kind: "crop", crop: c.id })}>
+                    {c.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+            {mode === "link" && (
+              <div role="group" aria-label="연결할 식물" className="grid gap-2">
+                {plants
+                  .filter((p) => p.plant_id !== st.plant_id)
+                  .map((p) => (
+                    <Button
+                      key={p.plant_id}
+                      variant="outline"
+                      className="h-12 justify-start text-base"
+                      disabled={busy}
+                      onClick={() => act({ kind: "link", plantId: p.plant_id })}
+                    >
+                      {p.name} · {placeLabel(p.row, p.slot)}
+                    </Button>
+                  ))}
+                <Button variant="outline" className="h-12 justify-start text-base" disabled={busy} onClick={() => act({ kind: "link", plantId: "new" })}>
+                  새 식물로 등록
+                </Button>
+              </div>
+            )}
+            {mode === "place" && (
+              <PlaceGrid gh={gh} plants={plants} selfId={st.plant_id} value={st} onPick={(row, slot) => act({ kind: "place", row, slot })} />
+            )}
+            <Button variant="ghost" className="h-12 w-full text-base" onClick={later}>
+              나중에
+            </Button>
+          </div>
+        ) : (
+          <p className="px-4 pb-4">확인할 항목이 없어요.</p>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** Edit any scan item (item mode) or any plant (plant mode). Changed fields become owner actions. */
+export function EditSheet({
+  open,
+  onOpenChange,
+  gh,
+  plants,
+  rec,
+  itemId,
+  plant,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  gh: Greenhouse;
+  plants: Plant[];
+  rec?: ScanRecord;
+  itemId?: string;
+  plant?: Plant;
+}) {
+  const st = rec?.items.find((x) => x.item_id === itemId);
+  const bound = plant ?? plants.find((p) => p.plant_id === st?.plant_id);
+  const start = {
+    name: bound?.name ?? "",
+    crop: (st ? st.crop : bound?.crop) ?? "",
+    cultivar: bound?.cultivar_name ?? "",
+    row: st?.row ?? bound?.row ?? null,
+    slot: st?.slot ?? bound?.slot ?? null,
+    link: st?.plant_id ?? "",
+  };
+  const [f, setF] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const r = getRepository();
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await work();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = () =>
+    run(async () => {
+      if (rec && st && itemId) {
+        const a: ItemAction[] = [];
+        if (f.link !== start.link && f.link) a.push({ kind: "link", plantId: f.link });
+        if (f.crop && f.crop !== start.crop) a.push({ kind: "crop", crop: f.crop });
+        if (f.name.trim() && f.name !== start.name) a.push({ kind: "name", name: f.name.trim() });
+        if (f.cultivar !== start.cultivar) a.push({ kind: "cultivar", value: f.cultivar });
+        if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
+          a.push({ kind: "place", row: f.row, slot: f.slot });
+        for (const x of a) await r.applyOwnerAction(rec.scan_id, itemId, x);
+      } else if (bound) {
+        const patch: { name?: string; crop?: string; cultivar_name?: string } = {};
+        if (f.name.trim() && f.name !== start.name) patch.name = f.name.trim();
+        if (f.crop && f.crop !== start.crop) patch.crop = f.crop;
+        if (f.cultivar !== start.cultivar) patch.cultivar_name = f.cultivar;
+        if (Object.keys(patch).length) await r.updatePlant(bound.plant_id, patch);
+        if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
+          await r.updatePlace(bound.plant_id, f.row, f.slot);
+      }
+    });
+
+  const title = rec && itemId ? itemTitle(rec, itemId, plants) : (bound?.name ?? "식물");
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className={sheetClass}>
+        <SheetHeader className="pb-0">
+          <SheetTitle className="text-lg font-bold">수정 · {title}</SheetTitle>
+          <SheetDescription className="flex items-center gap-2 text-sm">
+            {st ? <MarkBadge mark={st.mark} /> : null}
+            <span>바꾼 칸만 저장돼요.</span>
+          </SheetDescription>
+        </SheetHeader>
+        <div className="space-y-4 px-4">
+          <label className="block text-sm text-muted-foreground">
+            이름
+            <input className={field} value={f.name} placeholder="등록하면 자동으로 붙어요" onChange={(e) => setF({ ...f, name: e.target.value })} />
+          </label>
+          <label className="block text-sm text-muted-foreground">
+            작물
+            <select className={field} value={f.crop} onChange={(e) => setF({ ...f, crop: e.target.value })}>
+              {!f.crop && <option value="">종류 확인 필요</option>}
+              {CROPS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block text-sm text-muted-foreground">
+            품종 이름 (선택)
+            <input className={field} value={f.cultivar} placeholder="예: Frydek" onChange={(e) => setF({ ...f, cultivar: e.target.value })} />
+          </label>
+          {st && (
+            <label className="block text-sm text-muted-foreground">
+              연결된 식물
+              <select className={field} value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })}>
+                {!start.link && <option value="">아직 등록 안 함</option>}
+                {plants.map((p) => (
+                  <option key={p.plant_id} value={p.plant_id}>
+                    {p.name} · {placeLabel(p.row, p.slot)}
+                  </option>
+                ))}
+                <option value="new">새 식물로 등록</option>
+              </select>
+            </label>
+          )}
+          <div className="text-sm text-muted-foreground">
+            칸 · 지금 {placeLabel(f.row, f.slot)}
+            <PlaceGrid
+              gh={gh}
+              plants={plants}
+              selfId={bound?.plant_id ?? null}
+              value={f.row != null && f.slot != null ? { row: f.row, slot: f.slot } : null}
+              onPick={(row, slot) => setF({ ...f, row, slot })}
+            />
+          </div>
+          <div className="grid gap-2 pb-2">
+            <Button size="lg" className="h-12 text-base" disabled={busy} onClick={save}>
+              저장
+            </Button>
+            {st && (st.mark === "auto" || st.mark === "needs_check") && st.crop != null && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 text-base"
+                disabled={busy}
+                onClick={() => run(() => r.applyOwnerAction(rec!.scan_id, itemId!, { kind: "confirm" }))}
+              >
+                확인했어요 (바꿀 것 없음)
+              </Button>
+            )}
+            {st && st.mark !== "excluded" && (
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-12 text-base text-destructive"
+                disabled={busy}
+                onClick={() => run(() => r.applyOwnerAction(rec!.scan_id, itemId!, { kind: "not_plant" }))}
+              >
+                식물 아님
+              </Button>
+            )}
+            {st && st.mark !== "excluded" && <p className="text-[13px] text-muted-foreground">식물 아님: {takenBackNote(r.mode)}</p>}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

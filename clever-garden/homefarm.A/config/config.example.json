@@ -1,0 +1,540 @@
+{
+  "_note": "Draft. Step 2 finalises this. Copy to config/config.json to use.",
+  "schema_version": "0.1",
+  "device_id": "homefarm-a",
+  "device": {
+    "hostname": "cleverfarm",
+    "user": "gusdn",
+    "os": "Debian 13 trixie",
+    "python": "3.13.5",
+    "ram_gb": 2
+  },
+  "runtime": {
+    "mode": "pc_sim"
+  },
+  "capture": {
+    "times": ["12:00", "15:00", "18:00", "21:00"],
+    "cameras": {
+      "cam01": {
+        "path": null,
+        "_note": "/dev/v4l/by-path/... set on the Pi",
+        "width": 1280,
+        "height": 720,
+        "auto_focus": false,
+        "auto_white_balance": false,
+        "auto_exposure": false
+      },
+      "cam02": {
+        "path": null,
+        "_note": "/dev/v4l/by-path/... set on the Pi",
+        "width": 1280,
+        "height": 720,
+        "auto_focus": false,
+        "auto_white_balance": false,
+        "auto_exposure": false
+      }
+    }
+  },
+  "camera_plate": {
+    "offsets_cm": {
+      "cam01": [-10, -5],
+      "cam02": [10, 5]
+    },
+    "height_above_plant_top_cm": 40,
+    "fov_deg": {
+      "diagonal": 70,
+      "measured_h": null,
+      "_note": "measured_h: to be measured after the hardware is built"
+    }
+  },
+  "calibration": {
+    "current_id": null,
+    "rail_current_id": null,
+    "intrinsics_current_id": null,
+    "_ids_note": "intrinsics_current_id: both cameras' intrinsics; current_id: cross-lane stereo; rail_current_id: rail. Set only by calib.activate",
+    "_note": "current_id is set only by calib.activate, after the gates pass and the owner confirms",
+    "board": {
+      "type": "charuco",
+      "dictionary": "DICT_4X4_50",
+      "squares_x": 7,
+      "squares_y": 5,
+      "square_mm_nominal": 35,
+      "marker_mm_nominal": 26,
+      "square_mm_measured": null,
+      "_measured_note": "owner measures the print with a ruler; solving is refused while null",
+      "page_mm": [297, 210],
+      "dpi": 300,
+      "scale_bar_mm": 100
+    },
+    "capture": {
+      "width": 1280,
+      "height": 720,
+      "fourcc": "MJPG",
+      "warmup_frames": 20,
+      "device_glob": "/dev/v4l/by-path/*video-index0"
+    },
+    "cameras": {
+      "cam01": {"path": null},
+      "cam02": {"path": null}
+    },
+    "_cameras_note": "/dev/v4l/by-path/..., written by calib.find_cameras --set after the owner approves",
+    "pi_script_path": "/home/gusdn/homefarm/calib_capture.py",
+    "pi_calib_dir": "/home/gusdn/homefarm/data/calib",
+    "session_root": "C:/homefarm_data/calib/sessions",
+    "_session_root_note": "outside OneDrive",
+    "advice": {"tilt_deg": 30},
+    "preview_lines": 12,
+    "gates": {
+      "_note": "starting values chosen before the first run; not validated",
+      "min_corners_per_view": 12,
+      "min_sharpness": 100,
+      "coverage_grid": [4, 3],
+      "drop_error_factor": 2,
+      "still_px": 0.5,
+      "_still_note": "auto-capture keeps a view only when the board moved at most this between two frames (calib.auto_capture); starting value",
+      "intrinsics": {
+        "min_views": 15, "target_views": [20, 30], "min_coverage_cells": 10,
+        "max_heldout_rms_px": 0.8, "good_heldout_rms_px": 0.5,
+        "_heldout_note": "accept on held-out RMS (D30; was train RMS <= 0.5 px)",
+        "holdout_ratio": 0.2, "holdout_seed": 0,
+        "coverage_report_grid": [4, 4], "tilt_target_deg": [30, 45], "distance_band_mm": 100,
+        "verify_factor": 1.5, "verify_focal_rel": 0.01,
+        "_verify_note": "calib.verify after mounting: RMS above verify_factor x held-out RMS, or a focal length re-estimated from the check views more than verify_focal_rel off, marks the intrinsics stale"
+      },
+      "stereo": {"min_pairs": 20, "max_rms_px": 1.0, "max_epipolar_px": 0.5, "holdout_ratio": 0.2, "still_px": 0.5},
+      "_validated": false
+    },
+    "rail_sweep": {
+      "_status": "to_measure",
+      "_note": "rail calibration board placements, set by hand on wedge stands (D44); the owner may edit the list",
+      "wedge_deg": null,
+      "_wedge_note": "to_measure: wedge angle of the stands, by protractor",
+      "placements": ["flat_center", "tilt_+x", "tilt_-x", "tilt_front", "tilt_back", "tilt_diagonal", "flat_raised"]
+    },
+    "auto_activate": false,
+    "_auto_activate_note": "false: calib.activate needs --confirm from the owner (D39)",
+    "auto_capture": {
+      "frames_per_view": 2,
+      "frame_interval_s": 0.3,
+      "max_frames": 300,
+      "tilt_bin_deg": 15,
+      "_note": "calib.auto_capture: frames per still check, pause between them, attempts before it stops, tilt bin for the view diversity (distance bins: gates.intrinsics.distance_band_mm); starting values",
+      "_validated": false
+    }
+  },
+  "rig": {
+    "_status": "to_measure",
+    "_note": "one-axis bridge (D18): the bridge spans y and moves along x; cam01 between LED 1 and 2, cam02 between LED 2 and 3",
+    "camera_gap_spacing_mm": null,
+    "_gap_note": "to_measure: cam01-cam02 centre distance across the bed (y), by ruler",
+    "cam_y_mm": {"cam01": 100, "cam02": 200},
+    "_cam_y_note": "decided (owner 2026-11-21): nominal lens centre y in the bed frame; the calibration measures the real spacing",
+    "lens_height_above_z0_mm": null,
+    "_lens_height_note": "to_measure: lens above the cultivation surface (z = 0), by ruler",
+    "bridge_above_led_mm": null,
+    "_bridge_note": "to_measure: bridge plate underside above the LED bar plane",
+    "frame_height_cm": null,
+    "_frame_note": "to_measure: upper frame height above the pot rail; a change asks for a short rail check"
+  },
+  "camera_lock": {
+    "_note": "geometry settings: a change invalidates the calibration (D26). Photometric settings (exposure, white balance, gain) are not locked here; their fixed values live in `photometric` (D40)",
+    "cam01": {"width": 1280, "height": 720, "fourcc": "MJPG", "focus": "fixed", "orientation": "long_side_along_y"},
+    "cam02": {"width": 1280, "height": 720, "fourcc": "MJPG", "focus": "fixed", "orientation": "long_side_along_y"},
+    "_focus_note": "\"fixed\" (no focus ring; default when unknown), \"manual_taped\" or \"auto_disabled\"",
+    "_orientation_note": "decided (D43): the 1280 px side runs along bed y. height stays 720; the owner may switch to 800 only after prompt 02 reports that 1280 x 800 MJPG is offered (never automatic)"
+  },
+  "motion": {
+    "_status": "to_measure",
+    "_note": "bridge on one rail axis, x only (D18). Open-loop timed DC drive, no encoder, no limit switch (D34, owner 2026-11-21). null = not measured yet; tools refuse to run and name the key",
+    "driver": "dc_timed",
+    "_driver_note": "\"sim\" (tests, no hardware) or \"dc_timed\" (3 V DC motor on L9110S, timed moves; pi/hw/dc_rail.py)",
+    "x_travel_mm": null,
+    "_travel_note": "to_measure: usable travel from the home position",
+    "home_end": null,
+    "_home_end_note": "to_measure: \"a\" = the rail end the bridge runs to while L9110S A-IA (dc.in_a_gpio) is driven, \"b\" = while A-IB is; find with python -m pi.hw_check rail --jog. Homing drives there for dc.home_drive_s (no switch)",
+    "park_x_mm": null,
+    "_park_note": "to_measure: rail-end position where the bridge does not shade plants (D25)",
+    "settle_s": 1.5,
+    "dc": {
+      "motor": "3V small DC (owned)",
+      "board": "L9110S",
+      "in_a_gpio": 22,
+      "in_b_gpio": 16,
+      "max_duty": 0.6,
+      "_max_duty_note": "starting value 3 V / 5 V supply; the code never exceeds it",
+      "duty": null,
+      "_duty_note": "to_measure: duty used for homing and moves (<= max_duty)",
+      "speed_mm_s": {"+": null, "-": null},
+      "_speed_note": "to_measure at dc.duty, per direction: python -m pi.hw_check rail --measure-speed (writes candidates only, never config)",
+      "home_drive_s": null,
+      "_home_drive_note": "to_measure: drive time toward home_end that always reaches the end from anywhere on the rail",
+      "move_timeout_factor": 1.5,
+      "_timeout_note": "watchdog: a drive stops at its run time x this factor at the latest; starting value",
+      "_validated": false
+    },
+    "limit_switches": null,
+    "_limit_switches_note": "none (owner 2026-11-21)",
+    "position_source": "timed estimate; per-shot pose from bed markers",
+    "log_file": "data/logs/motion.csv",
+    "_obsolete": {
+      "_note": "stepper-only keys from before D34 (2026-11-21); no code reads them",
+      "steps_per_mm_x": null,
+      "max_speed_mm_s": null
+    },
+    "_validated": false
+  },
+  "led_tilt": {
+    "_status": "to_measure",
+    "_note": "LED 1 and 3 tilted by MG90S servos on Pi hardware PWM (D21, D35); LED 2 fixed",
+    "driver": "servo_hwpwm",
+    "_driver_note": "\"sim\" (tests) or \"servo_hwpwm\" (kernel PWM through sysfs, pi/hw/led_tilt.py); \"motor\" is an old value with no driver",
+    "bars": ["led1", "led3"],
+    "angle_min_deg": null,
+    "angle_max_deg": null,
+    "_limits_note": "to_measure: the range with no camera or bridge collision; tilting is refused while null",
+    "home_deg": null,
+    "servo": {
+      "model": "MG90S",
+      "gpio": {"led1": 18, "led3": 19},
+      "pwm_chip": null,
+      "_pwm_chip_note": "null = auto-detect the pwmchip with >= 2 channels",
+      "pwm_channel": {"led1": 0, "led3": 1},
+      "freq_hz": 50,
+      "_freq_note": "50 Hz: standard RC-servo convention",
+      "pulse_us_at_min_deg": null,
+      "pulse_us_at_max_deg": null,
+      "_pulse_note": "to_measure with python -m pi.hw_check servo (1000-2000 us probe window = RC-servo convention); a number for both bars or {\"led1\": .., \"led3\": ..}",
+      "move_time_s": null,
+      "_move_time_note": "to_measure: wait after a command until the bar has arrived (no feedback)",
+      "hold_signal": true
+    },
+    "tilt_requires_park": true,
+    "safe_while_moving_deg": null,
+    "park_tolerance_mm": 0.5,
+    "log_file": "data/logs/led_tilt.csv",
+    "_validated": false
+  },
+  "water_level": {
+    "_status": "to_measure",
+    "_note": "HC-SR04+ ultrasonic fixed at cultivation-surface height, looking down at the solution; not rail-mounted (D36)",
+    "sensor_type": "ultrasonic",
+    "_sensor_note": "\"ultrasonic\" (HC-SR04+); \"tof\" removed 2026-11-21",
+    "ultrasonic": {
+      "model": "HC-SR04+",
+      "supply_v": 3.3,
+      "trig_gpio": 5,
+      "echo_gpio": 6,
+      "temp_source": "aht_lower",
+      "echo_timeout_ms": null,
+      "_echo_timeout_note": "to_measure/undecided: wait for the echo before a reading counts as a timeout"
+    },
+    "mount_height_mm": null,
+    "_mount_note": "to_measure: sensor face above the reference bottom (level = mount_height_mm - distance)",
+    "samples": 7,
+    "max_spread_mm": 5,
+    "min_range_mm": null,
+    "_min_range_note": "to_measure: HC-SR04+ datasheet / bench test",
+    "log_file": "data/logs/water_level.csv",
+    "_validated": false
+  },
+  "bed_markers": {
+    "_status": "to_measure",
+    "_note": "two marker strips along the long (x) bed edges, outside the pot rows, at pot-rail height (D27)",
+    "dictionary": "DICT_5X5_50",
+    "_dictionary_note": "must differ from calibration.board.dictionary so ids never collide",
+    "strips": {
+      "front": {"ids": [0, 1, 2, 3, 4, 5], "y_mm": null, "z_mm": 0, "x_start_mm": null},
+      "back": {"ids": [6, 7, 8, 9, 10, 11], "y_mm": null, "z_mm": 0, "x_start_mm": null}
+    },
+    "_strips_note": "y_mm: marker centre line in the bed frame (ruler); x_start_mm: x of the first marker centre; cam01 sees the front strip, cam02 the back strip",
+    "spacing_mm_nominal": 90,
+    "marker_mm_nominal": 30,
+    "marker_mm_measured": null,
+    "_measured_note": "owner measures the black square of one printed marker with a ruler",
+    "positions_x_mm": null,
+    "_positions_note": "optional ruler value per marker {\"<id>\": x}; without it x = x_start_mm + k * spacing_mm_nominal (printed ruler)",
+    "z_offset_mm": 0,
+    "_z_offset_note": "to_measure only if the strips cannot sit at pot-rail height",
+    "survey_id": null,
+    "_survey_note": "calib/marker_survey_<id>.json from calib.survey_markers; when set, its positions are used",
+    "survey_ruler_flag_mm": 2,
+    "min_visible_for_pose": 2,
+    "_validated": false
+  },
+  "rail_calibration": {
+    "step_mm": 50,
+    "shots_per_position": 3,
+    "both_directions": true,
+    "approach_mm": 20,
+    "_approach_note": "each position is reached from -x and from +x, starting this far away, to show backlash",
+    "pair_spacing_mm": [20, 30, 45, 50, 75, 100, 125, 150],
+    "_pair_spacing_note": "20 and 45 added 2026-11-21 so the depth.pair_spacings_mm are covered; starting values",
+    "check_positions": 3,
+    "_validated": false
+  },
+  "scan": {
+    "overlap_target": 0.7,
+    "lock_exposure": true,
+    "lock_white_balance": true,
+    "bed_mm": [500, 300],
+    "plane_z_mm": 0,
+    "_plane_note": "height (bed frame z) of the plane the overlap is planned for; 0 = bed marker plane",
+    "root": "C:/homefarm_data/scans",
+    "_root_note": "outside OneDrive; on the Pi pass --root",
+    "carriage_sensor": "aht_upper",
+    "_carriage_sensor_note": "D20 settled (2026-11-21, D31): the upper AHT20 rides on the bridge; null = no sensor read during a scan",
+    "alert_px": 1.0,
+    "bundle_adjust": {"use_features": false, "huber_px": 1.0, "fix_intrinsics": true, "max_iterations": 50, "ruler_sigma_mm": 1.0},
+    "_validated": false
+  },
+  "capture_loop": {
+    "_note": "beta: fixed positions; alpha: extra positions until every pot is located (D24)",
+    "beta_positions_x_mm": null,
+    "_beta_note": "owner sets after the travel is known, e.g. 3 positions",
+    "alpha_enabled": false,
+    "alpha_max_extra_positions": 4,
+    "alpha_candidates": 11,
+    "pot_seen_min_views": 2,
+    "consistent_mm": 15,
+    "pot_plane_z_mm": 0,
+    "_pot_plane_note": "bed-frame z the pot detections are projected to; 0 = pot rail",
+    "_validated": false
+  },
+  "phone_mode": {
+    "_note": "camera-free mode (D23): up to 3 phone photos with the bed markers in view",
+    "max_photos": 3,
+    "min_markers_per_photo": 2,
+    "consistent_mm": 15,
+    "root": "C:/homefarm_data/phone",
+    "_validated": false
+  },
+  "photometric": {
+    "_status": "to_measure",
+    "_note": "fixed photometric values per camera for every capture (D40); null until measured; a capture that needs them refuses and names the key",
+    "cam01": {"exposure": null, "white_balance": null, "gain": null},
+    "cam02": {"exposure": null, "white_balance": null, "gain": null},
+    "lamp_state_for_capture": null,
+    "_lamp_state_note": "to_measure: {\"relay_on\": true|false, \"led1_deg\": .., \"led3_deg\": ..}; the angles must be led_tilt.home_deg or led_tilt.safe_while_moving_deg, because the bridge moves during a scan (Interlock, D25)",
+    "search": {"target_level": 0.5, "tolerance": 0.05, "clip_level": 250, "max_iterations": 14, "_validated": false},
+    "_search_note": "calib.photometric: patch brightest channel at target_level x 255 within tolerance, no patch pixel at or above clip_level; starting values"
+  },
+  "color_ref": {
+    "_status": "undecided",
+    "_note": "colour reference in every scan image set (D40)",
+    "type": null,
+    "_type_note": "undecided: e.g. a grey card or a colour chart model",
+    "position": null,
+    "_position_note": "undecided: where it sits on the bed (bed-frame mm or a named spot)",
+    "patch_values": null,
+    "_patch_note": "reference values of the patches, from the chart's datasheet: [[R, G, B], ...] (0-255), one per patch, left to right in the slot",
+    "slot": {"marker_id": 12, "patch_offset_mm": [60, 0], "patch_size_mm": [60, 30], "patches": 1},
+    "_slot_note": "print layout of the colour-reference slot beside the front strip (calib.make_marker_strips): its ArUco id (bed_markers.dictionary, not a strip id), patch centre relative to that marker's centre (mm, along the strip, across), patch size, patch count; starting values"
+  },
+  "flat_field": {"_status": "to_measure", "calib_id": null, "_note": "calib/<calib_id>.json of the flat-field calibration (D40); null = not made yet", "smooth_sigma_px": 25, "_smooth_note": "Gaussian smoothing of the averaged sheet image before the gain map (removes sheet texture); starting value", "_validated": false},
+  "color_calib": {"_status": "to_measure", "calib_id": null, "_note": "calib/<calib_id>.json of the colour calibration (D40); null = not made yet"},
+  "ambient": {
+    "_status": "to_measure",
+    "rule": "LED only during capture",
+    "max_ambient_ratio": null,
+    "_ratio_note": "to_measure: largest allowed brightness with the LEDs off / with the LEDs on"
+  },
+  "depth": {
+    "_status": "to_measure",
+    "_note": "along-rail pairs are the main source, cross-lane pairs are guided, both fused (D45)",
+    "pair_spacings_mm": [20, 30, 45],
+    "max_disparity_px": 256,
+    "cross_lane_search_px": 64,
+    "max_plant_height_mm": null,
+    "_max_plant_note": "undecided: tallest plant the search must cover",
+    "max_source_disagreement_mm": null,
+    "_disagreement_note": "undecided: along-rail vs cross-lane difference above which a cell is flagged",
+    "sgbm": {"block_size": null, "p1": null, "p2": null, "uniqueness_ratio": null, "speckle_window_size": null, "speckle_range": null, "disp12_max_diff": null},
+    "_sgbm_note": "OpenCV StereoSGBM parameters; null until prompt 05/06 sets starting values",
+    "_validated": false
+  },
+  "mosaic": {"_status": "to_measure", "cell_mm": null, "_cell_note": "undecided: bed grid cell size shared by the mosaic and the height map (D41)", "blend": "nearest_view"},
+  "step1": {
+    "_note": "step-1 acceptance values (D41, D42)",
+    "max_repeat_diff_cm": 0.5,
+    "color_drift_unit": "deltaE2000",
+    "max_color_drift": null,
+    "_color_drift_note": "undecided: largest allowed day-to-day drift of the colour reference",
+    "alignment_tol_mm": null,
+    "_alignment_note": "undecided: largest allowed grid misalignment between two scans",
+    "_validated": false
+  },
+  "pot_detector": {
+    "_note": "placeholder detector (dark round blobs); the real detector is not decided",
+    "type": "dark_disc",
+    "max_grey": 80,
+    "min_area_px": 80,
+    "min_circularity": 0.8,
+    "_validated": false
+  },
+  "step_block": {
+    "_status": "to_measure",
+    "heights_cm_nominal": [2, 5, 10, 15],
+    "heights_cm_measured": null,
+    "_measured_note": "owner measures each step top with a ruler",
+    "required_placements": ["front_lane", "back_lane", "middle", "rail_end_low", "rail_end_high"],
+    "max_abs_error_cm": 0.5,
+    "_criterion_note": "declared before the first run; may change only before a run (11-20 addendum section 7)",
+    "min_points_per_step": 30,
+    "_validated": false
+  },
+  "sensors": {
+    "aht_upper": {"bus": 1, "address": "0x38"},
+    "aht_lower": {"bus": 3, "address": "0x38", "gpio_sda": 23, "gpio_scl": 24},
+    "interval_min": 10,
+    "temp_offset": 0,
+    "rh_offset": 0,
+    "use_pressure": false
+  },
+  "led": {
+    "control": "relay",
+    "_control_note": "\"relay\" (CFR-02 IN1 on GPIO17, on/off only, no dimming; D32) or \"builtin_timer\" (lamp's own timer, nothing switched)",
+    "relay": {"module": "CFR-02 2ch 5V", "in1_gpio": 17, "in2_gpio": 27, "in2_use": "spare", "active_low": null},
+    "_relay_note": "active_low to_measure with python -m pi.hw_check relay; JD-VCC note in docs/wiring.md",
+    "schedule": {"on": null, "off": null, "_note": "lamp hours not decided"},
+    "color_temp_k": 6500,
+    "bars": {
+      "count": 3,
+      "_note": "three bars in parallel on relay COM1/NO1, 12 V (owner 2026-11-21)",
+      "position": "front_back",
+      "tilt_deg": 30,
+      "height_above_plant_top_cm": [12, 15]
+    },
+    "_obsolete": {"_note": "gpio_mosfet lamp pin, replaced by relay.in1_gpio (2026-11-21)", "gpio_pin": 17}
+  },
+  "power": {
+    "_status": "proposed",
+    "_note": "documentation only, as drawn 2026-11-21 (D37); no code reads it. Set each XL4015 output with a multimeter, nothing connected, before connecting the Pi or the servos",
+    "adapter": "12 V 5 A; DC lead cut and split with 5-way lever connectors",
+    "xl4015_1": {"v_out": 5.0, "feeds": ["servo bus (2 x MG90S)", "L9110S VCC", "relay VCC"]},
+    "xl4015_2": {"v_out": 5.1, "feeds": ["Pi (USB-C lead)"]},
+    "mp1584en": {"v_out": 5.0, "use": "spare"},
+    "led_12v": "12 V to the three LED bars through relay COM1/NO1",
+    "common_ground": true,
+    "fuse": false,
+    "power_switch": false,
+    "estop": false
+  },
+  "rtc": {"installed": false, "_status": "on_hold", "_note": "DS3231 on hold (owner 2026-11-21); the clock comes from NTP (D33)"},
+  "clock": {
+    "require_sync_for_capture": true,
+    "_note": "true: scheduled capture is skipped with reason clock_not_synced while NTP is not synced; sensor rows are still written with clock_synced = 0 (D33). Starting value",
+    "_validated": false
+  },
+  "heights": {
+    "rail_height_cm": 12,
+    "pot_rails_cm": [null, null, null, null, null],
+    "bar_height_above_rail_cm": null,
+    "plate_height_above_rail_cm": null,
+    "_note": "null values: to be measured on the built hardware",
+    "history": [],
+    "_history_note": "items: {date, field, old, new}"
+  },
+  "grade": {
+    "zones": ["front", "centre", "back"],
+    "table": [
+      {"grade": "A", "d_min_cm": 35, "d_max_cm": null, "tilt_deg": 15},
+      {"grade": "B", "d_min_cm": 25, "d_max_cm": 35, "tilt_deg": 20},
+      {"grade": "C", "d_min_cm": 17, "d_max_cm": 25, "tilt_deg": [25, 30]},
+      {"grade": "D", "d_min_cm": 10, "d_max_cm": 17, "tilt_deg": [30, 35], "target": true},
+      {"grade": "E", "d_min_cm": null, "d_max_cm": 10, "tilt_deg": null}
+    ],
+    "_table_note": "d = bar height - plant top, d_min_cm <= d < d_max_cm; null = no limit / no tilt given",
+    "rules": {
+      "consecutive_days": 3,
+      "immediate_grades": ["E"],
+      "zone_diff_cm": 5,
+      "max_empty_depth_ratio": 0.5,
+      "plant_min_height_cm": 1,
+      "top_percent": 5,
+      "_validated": false
+    }
+  },
+  "alerts": {
+    "temp_high_c": 30,
+    "temp_low_c": 15,
+    "rh_high_pct": 85,
+    "rh_low_pct": 40,
+    "disk_free_min_pct": null,
+    "_note": "disk_free_min_pct: decided in step 2",
+    "channel": "telegram",
+    "_channel_note": "\"telegram\" or null (no channel)"
+  },
+  "transfer": {
+    "method": "pc_pull_ssh",
+    "pi_host": "cleverfarm.local",
+    "pi_user": "gusdn",
+    "pi_data_dir": "/home/gusdn/homefarm/data",
+    "pi_logs_dir": "/home/gusdn/homefarm/logs",
+    "_pi_logs_note": "hw_check logs and rail speed candidates (pi/deploy/setup.sh makes it); pulled to <data_root>/raw/logs/hw_check/",
+    "ssh_key_path": null,
+    "_note": "ssh_key_path set on the PC only, e.g. C:/Users/sho36/.ssh/homefarm_ed25519",
+    "pull_times": ["12:30", "15:30", "18:30", "21:30"],
+    "_pull_times_note": "30 min after capture.times"
+  },
+  "analysis_host": {
+    "type": "windows_pc",
+    "data_root": "C:/homefarm_data",
+    "_note": "outside OneDrive on purpose (photo volume, sync conflicts)"
+  },
+  "models": [
+    {
+      "id": "truss_detector",
+      "name": "truss_detector",
+      "source": "Roboflow tomato_top_nonboard",
+      "version": "v4",
+      "file": null,
+      "sha256": null,
+      "_note": "labels only, no weights yet; class spelling 'compond_leaf' is the dataset's, keep it",
+      "input_size": 880,
+      "classes": ["compond_leaf", "leaf", "leaf2", "shoot", "terminal_leaf", "truss"],
+      "crop": "tomato",
+      "licence": "CC BY 4.0 (stated in export file; project visibility to be confirmed)",
+      "enabled": false
+    },
+    {
+      "id": "leaf_seg",
+      "name": "M1",
+      "arch": "YOLO11s-seg",
+      "version": "s0",
+      "file": "M1_s0_best.pt",
+      "sha256": null,
+      "input_size": null,
+      "classes": null,
+      "_note": "sha256, input size and classes to be confirmed",
+      "crop": "tomato",
+      "licence": "AGPL-3.0 (Ultralytics)",
+      "enabled": false
+    },
+    {
+      "id": "sam",
+      "name": "SAM 2.1 hiera tiny leaflet",
+      "version": "v5_4plants",
+      "file": "sam2.1_hiera_tiny_leaflet_v5_4plants.pt",
+      "sha256": null,
+      "input_size": null,
+      "classes": null,
+      "_note": "sha256 to be confirmed; input size and classes not given",
+      "crop": "tomato",
+      "licence": "Apache-2.0",
+      "enabled": false
+    },
+    {
+      "id": "sam_stock",
+      "name": "SAM 2.1 hiera tiny (stock)",
+      "version": null,
+      "file": null,
+      "sha256": null,
+      "input_size": null,
+      "classes": null,
+      "_note": "file, version and sha256 to be confirmed",
+      "crop": ["lettuce", "foliage"],
+      "licence": "Apache-2.0",
+      "enabled": false
+    }
+  ]
+}

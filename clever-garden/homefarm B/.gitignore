@@ -1,0 +1,10 @@
+# MATLAB / Simulink build caches (rebuilt by the build scripts)
+slprj/
+*.slxc
+*.asv
+*.autosave
+# large result files (kept on disk, not in git)
+simulink/results/**/best_run_signals.csv
+simulink/results/**/candidates.csv
+simulink/results/**/light_maps.csv
+simulink/results/**/*.gif

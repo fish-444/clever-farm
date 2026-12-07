@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잎자루 연결 확인</title>
+<style>
+  :root { --bg:#16181b; --panel:#202328; --fg:#e8e8e8; --muted:#9aa0a6; --pet:#ffb347; --axu:#d58cff; --leaf:#7fd3ff; --base:#ff5c8a;
+          --vis:#3fae5a; --inf:#ffd84d; --unr:#ff7a45; --cont:#c58cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, "Malgun Gothic", sans-serif; }
+  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:8px 16px; background:var(--panel); position:sticky; top:0; z-index:2; }
+  button { background:#30343a; color:var(--fg); border:1px solid #444a52; border-radius:4px; padding:4px 10px; cursor:pointer; font:inherit; }
+  button.on { background:#3f6fb5; border-color:#5b8ad0; }
+  .muted { color:var(--muted); } .warn { color:#ffb347; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; padding:16px; }
+  .tile { background:var(--panel); border-radius:6px; overflow:hidden; cursor:pointer; border:2px solid transparent; }
+  .tile img { width:100%; height:130px; object-fit:cover; display:block; }
+  .tile .cap { padding:4px 6px; font-size:12px; display:flex; justify-content:space-between; }
+  #work { display:none; grid-template-columns:1fr 360px; height:calc(100vh - 48px); }
+  #stage { overflow:auto; background:#000; }
+  #side { background:var(--panel); overflow:auto; padding:10px 12px; }
+  #side h3 { margin:14px 0 6px; font-size:14px; }
+  .q { border-top:1px solid #333; padding:6px 0; }
+  .q .opts { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+  .q .opts button { padding:2px 7px; font-size:12px; }
+  .q.sel { background:#2a3340; }
+  .legend span { display:inline-block; margin-right:10px; font-size:12px; }
+  svg text { paint-order:stroke; stroke:#000; stroke-width:3px; font-weight:600; }
+  .leafp { fill:none; stroke:var(--leaf); stroke-width:1.5; stroke-dasharray:6 4; vector-effect:non-scaling-stroke; }
+  .line { fill:none; stroke-linecap:round; stroke-linejoin:round; opacity:.55; }
+  .ctr { fill:none; stroke-width:2; vector-effect:non-scaling-stroke; }
+  .hyp { fill:none; stroke-width:3; vector-effect:non-scaling-stroke; }
+  .hyp.visible_evidence { stroke:var(--vis); }
+  .hyp.inferred { stroke:var(--inf); stroke-dasharray:8 6; }
+  .cont { fill:none; stroke:var(--cont); stroke-width:2; stroke-dasharray:4 5; vector-effect:non-scaling-stroke; opacity:.8; }
+  .cont.best { stroke-width:3; opacity:1; }
+  .hl { stroke:#fff !important; stroke-width:5 !important; }
+</style>
+</head>
+<body>
+<header>
+  <b>잎자루 연결 확인 (G3)</b>
+  <button id="connect">labels 폴더 연결</button>
+  <span id="conn" class="muted">연결 안 됨</span>
+  <button id="download">답 내려받기</button>
+  <span id="count" class="muted"></span>
+  <span style="flex:1"></span>
+  <button id="back" style="display:none">← 목록</button>
+</header>
+<div id="grid"></div>
+<div id="work">
+  <div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"><image id="img"/><image id="dimg" opacity="0" preserveAspectRatio="none"/><g id="ov"></g></svg></div>
+  <div id="side">
+    <div><b id="wid"></b> <span id="wmeta" class="muted"></span></div>
+    <div class="legend" style="margin-top:6px">
+      <span style="color:var(--vis)">━ 보이는 근거</span><span style="color:var(--inf)">┅ 추정</span><span style="color:var(--unr)">? 미정</span><span style="color:var(--cont)">┅ 이어짐 가설</span>
+    </div>
+    <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap">
+      <button id="tdepth">깊이 보기</button><button id="tcont">이어짐 가설 모두</button><button id="tleaf">잎 번호</button>
+    </div>
+    <div id="msg" class="muted" style="margin-top:6px"></div>
+    <div id="qs"></div>
+    <div style="margin-top:12px; display:flex; gap:6px"><button id="save"><b>저장</b> (Enter)</button><button id="next">다음 →</button></div>
+    <p class="muted" style="font-size:12px">컴퓨터가 계산한 연결은 <b>가설</b>입니다. 사진을 보고 맞는 답을 고르세요. 모르면 "모름"이 정답입니다. 답하지 않은 질문은 비워 둬도 됩니다.</p>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+// Owner check page (decision C39, phase G3). Shows the owner's lines (solid), attachment hypotheses (green solid =
+// visible evidence, yellow dashed = inferred, orange ? = unresolved), continuation hypotheses (purple dashed) and asks:
+// which leaf each petiole's blade end belongs to, which organ is in front at each overlap, and whether the best
+// continuation of each piece is the same petiole. Answers: <labels>/alocasia_organs_check/human/<item>.json.
+// items with leaf masks (canopy crops) first; whole-photo items have no leaf masks, so their blade-end answer is a click on the leaf
+const D = window.CHECK_DATA, ITEMS = D.items.slice().sort((a, b) => (b.leaves.length > 0) - (a.leaves.length > 0)), store = {};
+let dir = null, sel = -1, cur = null, draft = null, showDepth = false, showAllCont = false, showLeafIds = true, focus = null, clickFor = null;
+const $ = id => document.getElementById(id);
+const say = (t, w) => { $("msg").textContent = t; $("msg").className = w ? "warn" : "muted"; };
+const short = id => id.split("_").pop();
+
+async function connect() {
+  if (!window.showDirectoryPicker) { $("conn").textContent = "이 브라우저는 폴더 저장을 못 합니다 — '답 내려받기'를 쓰세요"; $("conn").className = "warn"; return; }
+  const h = await window.showDirectoryPicker({mode: "readwrite"});
+  if (h.name !== "labels") { $("conn").textContent = `'${h.name}' 폴더입니다. ${D.labels_root} 를 고르세요`; $("conn").className = "warn"; return; }
+  dir = await (await h.getDirectoryHandle(D.task, {create: true})).getDirectoryHandle("human", {create: true});
+  for await (const [name, fh] of dir.entries()) {
+    if (fh.kind !== "file" || !name.endsWith(".json")) continue;
+    try { const a = JSON.parse(await (await fh.getFile()).text()); if (a.task === D.task && (!store[a.item_id] || a.saved_at >= store[a.item_id].saved_at)) store[a.item_id] = a; } catch (e) {}
+  }
+  $("conn").textContent = `연결됨: ${D.human_dir} (읽은 답 ${Object.keys(store).length}개)`; $("conn").className = "muted"; grid();
+}
+async function write(a) {
+  if (!dir) return false;
+  const fh = await dir.getFileHandle(a.item_id + ".json", {create: true}), w = await fh.createWritable();
+  await w.write(JSON.stringify(a, null, 1)); await w.close(); return true;
+}
+
+function bestConts(it) {   // the best continuation per piece end (the only ones asked)
+  const best = {};
+  for (const c of it.continuations) if (!best[c.from] || c.evidence_score > best[c.from].evidence_score) best[c.from] = c;
+  return Object.values(best);
+}
+function nq(it) { return it.records.length + it.front_back.length + bestConts(it).length; }
+function na(a) { return a ? Object.keys(a.blade_end || {}).length + Object.keys(a.front_back || {}).length + Object.keys(a.continuation || {}).length : 0; }
+function grid() {
+  const g = $("grid"); g.innerHTML = "";
+  ITEMS.forEach((it, i) => {
+    const t = document.createElement("div"); t.className = "tile";
+    const a = store[it.item_id];
+    t.innerHTML = `<img loading="lazy" src="${it.thumb}"><div class="cap"><span>${it.item_id}${it.leaves.length ? "" : ' <span class="muted">(잎 찍기)</span>'}</span><span class="${a ? "" : "muted"}">${na(a)} / ${nq(it)}</span></div>`;
+    t.onclick = () => open(i); g.appendChild(t);
+  });
+  $("count").textContent = `답한 항목 ${ITEMS.filter(it => store[it.item_id]).length} / ${ITEMS.length}`;
+}
+function open(i) {
+  sel = i; cur = ITEMS[i]; focus = null;
+  const a = store[cur.item_id];
+  draft = {blade_end: {...(a && a.blade_end || {})}, front_back: {...(a && a.front_back || {})}, continuation: {...(a && a.continuation || {})}};
+  $("grid").style.display = "none"; $("work").style.display = "grid"; $("back").style.display = "";
+  $("wid").textContent = cur.item_id; $("wmeta").textContent = `${i + 1} / ${ITEMS.length}`;
+  say(a && a.input_sha256 !== cur.input_sha256 ? "이 답은 지난 계산에 대한 것입니다. 다시 확인해 주세요." : (a ? "저장된 답을 불러왔습니다." : ""), a && a.input_sha256 !== cur.input_sha256);
+  draw(); questions();
+}
+function close() { $("work").style.display = "none"; $("grid").style.display = "grid"; $("back").style.display = "none"; cur = null; grid(); }
+
+const P = pts => pts.map(p => p.join(",")).join(" ");
+function draw() {
+  const [x0, y0, x1, y1] = cur.crop, W = x1 - x0, H = y1 - y0, st = $("stage");
+  const fit = Math.min(st.clientWidth / W, st.clientHeight / H);
+  const svg = $("svg"); svg.setAttribute("viewBox", `${x0} ${y0} ${W} ${H}`); svg.setAttribute("width", W * fit); svg.setAttribute("height", H * fit);
+  const img = $("img"); if (img.getAttribute("href") !== cur.image) { img.setAttribute("href", cur.image); }
+  img.setAttribute("x", x0); img.setAttribute("y", y0); img.setAttribute("width", W); img.setAttribute("height", H);
+  const di = $("dimg"); di.setAttribute("href", cur.depth_preview); di.setAttribute("x", 0); di.setAttribute("y", 0);
+  di.setAttribute("width", cur.photo_wh[0]); di.setAttribute("height", cur.photo_wh[1]); di.setAttribute("opacity", showDepth ? 0.85 : 0);
+  const r = Math.max(W, H) / 110, fs = r * 1.8;
+  let s = "";
+  for (const l of cur.leaves) {
+    for (const q of l.polygons) s += `<polygon class="leafp" points="${P(q.map(p => [p[0] + x0, p[1] + y0]))}"/>`;
+    if (showLeafIds && l.centroid_xy) s += `<text x="${l.centroid_xy[0]}" y="${l.centroid_xy[1]}" fill="var(--leaf)" font-size="${fs}" text-anchor="middle">${short(l.leaf_id)}</text>`;
+  }
+  const conts = showAllCont ? cur.continuations : bestConts(cur);
+  const bestSet = new Set(bestConts(cur));
+  for (const c of conts) s += `<polyline class="cont${bestSet.has(c) ? " best" : ""}${focus === "c:" + c.from + ">" + c.to ? " hl" : ""}" points="${P(c.hypothesis_path)}"/>`;
+  for (const n of cur.records) {
+    const g = n.visible_geometry, col = n.organ === "petiole" ? "var(--pet)" : "var(--axu)";
+    s += `<polyline class="line" stroke="${col}" stroke-width="${g.width_px}" points="${P(g.centreline_photo_xy)}"/>`;
+    s += `<polyline class="ctr${focus === "b:" + n.node_id ? " hl" : ""}" stroke="${col}" points="${P(g.centreline_photo_xy)}"/>`;
+    for (const end of ["base_end", "blade_end"]) {
+      const h = n.parent_candidates[end];
+      if (h.status === "unresolved") s += `<text x="${h.end_xy[0]}" y="${h.end_xy[1]}" fill="var(--unr)" font-size="${fs * 1.3}" text-anchor="middle">?</text>`;
+      else {
+        const c = h.candidates.find(c => c.target === h.target);
+        if (c && c.hypothesis_path) s += `<polyline class="hyp ${h.status}" points="${P(c.hypothesis_path)}"/>`;
+        else s += `<circle cx="${h.end_xy[0]}" cy="${h.end_xy[1]}" r="${r * 0.5}" fill="var(--vis)"/>`;
+      }
+    }
+    const p0 = g.centreline_photo_xy[0];
+    s += `<text x="${p0[0]}" y="${p0[1] + fs}" fill="${col}" font-size="${fs}">${n.node_id}</text>`;
+  }
+  for (const b of cur.blade_candidates) for (const k of ["base", "tip"]) if (b[k] && b[k].provenance === "geometric_candidate")
+    s += `<rect x="${b[k].xy[0] - r * .35}" y="${b[k].xy[1] - r * .35}" width="${r * .7}" height="${r * .7}" fill="none" stroke="var(--leaf)" stroke-width="2" vector-effect="non-scaling-stroke" transform="rotate(45 ${b[k].xy[0]} ${b[k].xy[1]})"/>`;
+  if (cur.plant_base) { const b = cur.plant_base;
+    s += `<circle cx="${b.xy[0]}" cy="${b.xy[1]}" r="${r}" fill="${b.visibility === "visible" ? "var(--base)" : "none"}" stroke="var(--base)" stroke-width="3" vector-effect="non-scaling-stroke"/>`; }
+  for (const [node, v] of Object.entries(draft.blade_end)) if (v && v.click_xy) {
+    const [x, y] = v.click_xy;
+    s += `<circle cx="${x}" cy="${y}" r="${r * 0.6}" fill="var(--leaf)" stroke="#000" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    s += `<text x="${x + r * .8}" y="${y}" fill="var(--leaf)" font-size="${fs}">${node}의 잎</text>`;
+  }
+  cur.front_back.forEach((f, i) => {
+    const [x, y] = f.overlap_centre_xy, hl = focus === "f:" + f.pair_id;
+    s += `<circle cx="${x}" cy="${y}" r="${r * (hl ? 0.9 : 0.55)}" fill="none" stroke="${hl ? "#fff" : "var(--unr)"}" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+    s += `<text x="${x + r * .7}" y="${y}" fill="var(--unr)" font-size="${fs * .8}">앞뒤${i + 1}</text>`;
+  });
+  $("ov").innerHTML = s;
+}
+
+function opt(group, key, value, label) {
+  const on = draft[group][key] === value;
+  return `<button class="${on ? "on" : ""}" data-g="${group}" data-k="${encodeURIComponent(key)}" data-v="${encodeURIComponent(value)}">${label}</button>`;
+}
+function questions() {
+  let h = `<h3>1. 잎자루 끝은 어느 잎에 붙나요?</h3>`;
+  if (!cur.leaves.length) h += `<div class="warn">이 항목(사진 전체)에는 잎 번호가 없습니다. "사진에서 잎 찍기"를 누른 뒤, 그 잎자루가 받치는 잎을 사진에서 한 번 누르세요.</div>`;
+  for (const n of cur.records) {
+    const be = n.parent_candidates.blade_end, cands = be.candidates.map(c => c.target);
+    const rest = cur.leaves.map(l => l.leaf_id).filter(id => !cands.includes(id));
+    const hint = be.status === "unresolved" ? (be.outcome === "competing_candidates" ? "가설: 둘 이상 비슷함" : "가설: 붙을 잎 없음") : `가설: ${short(be.target)} (${be.status === "visible_evidence" ? "닿음" : "틈 있음"})`;
+    h += `<div class="q${focus === "b:" + n.node_id ? " sel" : ""}" data-focus="b:${n.node_id}"><b>${n.node_id}</b> <span class="muted">${hint}</span><div class="opts">` +
+         cands.map(id => opt("blade_end", n.node_id, id, short(id))).join("") + rest.map(id => opt("blade_end", n.node_id, id, `<span class="muted">${short(id)}</span>`)).join("") +
+         (cur.leaves.length ? "" : `<button class="${clickFor === n.node_id || (draft.blade_end[n.node_id] || {}).click_xy ? "on" : ""}" data-click="${n.node_id}">${clickFor === n.node_id ? "사진을 누르세요…" : (draft.blade_end[n.node_id] || {}).click_xy ? "찍음 (다시 찍기)" : "사진에서 잎 찍기"}</button>`) +
+         opt("blade_end", n.node_id, "none", "없음/안 보임") + opt("blade_end", n.node_id, "cant_tell", "모름") + `</div></div>`;
+  }
+  h += `<h3>2. 겹친 곳에서 어느 쪽이 앞인가요?</h3>`;
+  if (!cur.front_back.length) h += `<div class="muted">겹친 곳 없음</div>`;
+  cur.front_back.forEach((f, i) => {
+    h += `<div class="q${focus === "f:" + f.pair_id ? " sel" : ""}" data-focus="f:${f.pair_id}"><b>앞뒤${i + 1}</b> <span class="muted">${short(f.a)} ↔ ${short(f.b)}</span><div class="opts">` +
+         opt("front_back", f.pair_id, f.a, short(f.a) + " 앞") + opt("front_back", f.pair_id, f.b, short(f.b) + " 앞") + opt("front_back", f.pair_id, "cant_tell", "모름") + `</div></div>`;
+  });
+  h += `<h3>3. 보라 점선으로 이어진 두 조각이 같은 잎자루인가요?</h3>`;
+  const bc = bestConts(cur);
+  if (!bc.length) h += `<div class="muted">이어짐 가설 없음</div>`;
+  for (const c of bc) {
+    const k = c.from + ">" + c.to;
+    h += `<div class="q${focus === "c:" + k ? " sel" : ""}" data-focus="c:${k}"><b>${c.from} → ${c.to}</b><div class="opts">` +
+         opt("continuation", k, "yes", "같은 잎자루") + opt("continuation", k, "no", "아님") + opt("continuation", k, "cant_tell", "모름") + `</div></div>`;
+  }
+  $("qs").innerHTML = h;
+  $("qs").querySelectorAll(".q").forEach(q => q.onmouseenter = () => { focus = q.dataset.focus; draw(); });
+  $("qs").querySelectorAll("button[data-click]").forEach(b => b.onclick = () => {
+    clickFor = clickFor === b.dataset.click ? null : b.dataset.click;
+    $("svg").style.cursor = clickFor ? "crosshair" : "default";
+    say(clickFor ? `${clickFor}: 이 잎자루가 받치는 잎을 사진에서 누르세요.` : ""); questions();
+  });
+  $("qs").querySelectorAll("button[data-g]").forEach(b => b.onclick = () => {
+    const g = b.dataset.g, k = decodeURIComponent(b.dataset.k), v = decodeURIComponent(b.dataset.v);
+    if (draft[g][k] === v) delete draft[g][k]; else draft[g][k] = v;
+    questions();
+  });
+}
+async function save() {
+  if (!cur) return;
+  const a = {schema: "alocasia-organs-check-1", task: D.task, item_id: cur.item_id, photo_id: cur.photo_id, input_sha256: cur.input_sha256,
+             saved_at: new Date().toISOString(), ...JSON.parse(JSON.stringify(draft))};
+  store[cur.item_id] = a;
+  const ok = await write(a);
+  say(ok ? "저장했습니다." : "연결 안 됨 — 답은 이 창에만 있습니다. labels 폴더를 연결하거나 '답 내려받기'를 쓰세요.", !ok);
+}
+function download() {
+  const blob = new Blob([JSON.stringify(Object.values(store), null, 1)], {type: "application/json"});
+  const u = document.createElement("a"); u.href = URL.createObjectURL(blob); u.download = "alocasia_organs_check_answers.json"; u.click();
+}
+$("svg").addEventListener("click", e => {
+  if (!cur || !clickFor) return;
+  const pt = $("svg").createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform($("svg").getScreenCTM().inverse());     // photo pixels (the viewBox is in photo pixels)
+  draft.blade_end[clickFor] = {click_xy: [Math.round(p.x), Math.round(p.y)]};
+  say(`${clickFor}: 잎을 찍었습니다.`); clickFor = null; $("svg").style.cursor = "default"; draw(); questions();
+});
+$("connect").onclick = connect; $("download").onclick = download; $("back").onclick = close;
+$("save").onclick = save; $("next").onclick = async () => { await save(); if (sel < ITEMS.length - 1) open(sel + 1); else close(); };
+$("tdepth").onclick = () => { showDepth = !showDepth; $("tdepth").classList.toggle("on", showDepth); draw(); };
+$("tcont").onclick = () => { showAllCont = !showAllCont; $("tcont").classList.toggle("on", showAllCont); draw(); };
+$("tleaf").onclick = () => { showLeafIds = !showLeafIds; $("tleaf").classList.toggle("on", showLeafIds); draw(); };
+$("tleaf").classList.add("on");
+document.addEventListener("keydown", e => { if (!cur) return; if (e.key === "Enter") save(); if (e.key === "Escape") close(); });
+window.addEventListener("resize", () => cur && draw());
+grid();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "device_id": "homefarm-a",
+  "timestamp": "2026-11-16T09:00:00+09:00",
+  "images": [
+    {
+      "cam": "cam01",
+      "file": "cam01_20261116_0900.jpg",
+      "sha256": "0a186d718086aa737e3b51f02127e83646843e43d550396751054ad74892423b"
+    },
+    {
+      "cam": "cam02",
+      "file": "cam02_20261116_0900.jpg",
+      "sha256": "aa77c0e6ca0a9b1baf4a4a8699402053aa20cf78ae9526608e346c77966487e9"
+    }
+  ],
+  "sensors": {
+    "aht_upper": {
+      "temp_c": 24.3,
+      "rh_pct": 61.0,
+      "read_ok": true
+    },
+    "aht_lower": {
+      "temp_c": 23.1,
+      "rh_pct": 66.5,
+      "read_ok": true
+    }
+  },
+  "led_on": true,
+  "brightness": 0.62,
+  "led_control": "builtin_timer",
+  "led_tilt_deg": 30,
+  "heights": {
+    "rail_height_cm": 12,
+    "pot_rails_cm": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bar_height_above_rail_cm": null,
+    "plate_height_above_rail_cm": null
+  },
+  "calib_id": null,
+  "config_hash": "901681e0e84ef8b2c797205f60128413cdf6293114374a87a04ade2e99f5c7e9",
+  "alerts": [],
+  "flags": []
+}

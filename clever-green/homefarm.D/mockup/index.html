@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3e7c59">
+<title>홈팜 D 화면 시안</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <button class="icon-btn" id="backBtn" aria-label="뒤로">&#8592;</button>
+    <h1 id="title">홈팜</h1>
+    <a class="icon-btn" id="gearBtn" href="#S4" aria-label="설정">&#9881;</a>
+  </header>
+  <main id="view"></main>
+  <nav class="bottom-nav" id="bottomNav" aria-label="주 메뉴">
+    <a href="#S0" data-nav="S0"><span class="ico">&#8962;</span>홈</a>
+    <a href="#S1" data-nav="S1"><span class="ico">&#9638;</span>온실</a>
+    <a href="#S2" data-nav="S2"><span class="ico">&#9673;</span>분석</a>
+    <a href="#S3" data-nav="S3"><span class="ico">&#9825;</span>커뮤니티</a>
+  </nav>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="data.js"></script>
+<script src="viewer3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

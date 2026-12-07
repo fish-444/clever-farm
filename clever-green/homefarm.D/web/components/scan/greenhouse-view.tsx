@@ -1,0 +1,266 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { Plant } from "@/lib/scan/contract";
+import { cropLabel } from "@/lib/scan/crops";
+import { placeLabel, summarize } from "@/lib/scan/logic";
+import { takenBackNote } from "@/lib/scan/remove-notes";
+import { getRepository } from "@/lib/scan/repository";
+import { cn } from "@/lib/utils";
+import { RecordsView } from "@/components/records/records-view";
+import { formatWhen, MarkBadge, scanPhotoSrc, TopBar } from "./parts";
+import { EditSheet } from "./sheets";
+import { useShelfData, type ShelfData } from "./use-shelf-data";
+import { Viewer3D, type ViewerPlant } from "./viewer-3d";
+
+const TABS = [
+  ["rec", "기록"],
+  ["plants", "식물"],
+  ["scan", "스캔"],
+] as const;
+
+export function GreenhouseView({ greenhouseId, tab, plantId }: { greenhouseId: string; tab: string; plantId?: string }) {
+  const { data, error } = useShelfData(greenhouseId);
+  if (error) return <p className="p-4">데모 데이터를 불러오지 못했어요.</p>;
+  if (!data) return <p className="p-4 text-muted-foreground">불러오는 중…</p>;
+  if (!data.greenhouse) return <p className="p-4">이 온실을 찾을 수 없어요.</p>;
+  const gh = data.greenhouse;
+  const base = `/greenhouses/${gh.id}`;
+  const current = TABS.some(([k]) => k === tab) ? tab : "plants"; // old "?tab=3d" links land on 식물
+  const empty = data.active.length === 0 && data.archived.length === 0 && data.scans.length === 0;
+
+  return (
+    <>
+      <TopBar title={gh.name} back="/" />
+      <div className="space-y-3 p-4">
+        <p className="text-sm text-muted-foreground">
+          {gh.rows}줄 × {gh.slots}칸{gh.width_cm ? ` · ${gh.width_cm} × ${gh.depth_cm} cm` : ""} · {gh.light}
+        </p>
+        {empty ? (
+          <div className="space-y-3 rounded-2xl border bg-card p-5 text-center">
+            <p className="text-lg font-bold">식물장 사진 한 장으로 식물을 한 번에 등록하세요</p>
+            <p className="text-sm text-muted-foreground">사진 속 식물을 찾아 칸마다 자동으로 등록해요. 애매한 것만 물어봐요.</p>
+            <Link href={`${base}/scan/new`} className="flex h-12 items-center justify-center rounded-xl bg-primary font-semibold text-primary-foreground">
+              식물장 스캔 시작
+            </Link>
+          </div>
+        ) : (
+          <>
+            <Link href={`${base}/scan/new`} className="flex h-12 items-center justify-center rounded-xl bg-primary font-semibold text-primary-foreground">
+              식물장 스캔
+            </Link>
+            <nav aria-label="온실 탭" className="grid grid-cols-3 rounded-xl border bg-card p-1">
+              {TABS.map(([k, label]) => (
+                <Link
+                  key={k}
+                  href={`${base}?tab=${k}`}
+                  replace
+                  scroll={false}
+                  aria-current={current === k ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-11 items-center justify-center rounded-lg text-[15px] font-semibold text-muted-foreground",
+                    current === k && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {current === "rec" && <RecordsView key={plantId ?? ""} greenhouseId={gh.id} plantId={plantId} />}
+            {current === "plants" && <PlantsTab data={data} />}
+            {current === "scan" && <ScansTab data={data} />}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function openChecks(data: ShelfData) {
+  const latest = data.scans.find((r) => !r.undone_at);
+  return latest ? latest.items.filter((x) => x.mark === "needs_check").map((x) => ({ rec: latest, st: x })) : [];
+}
+
+/** 식물 tab: the 3D view on top, the list under it. Tapping a row or a pot marks that plant in both. */
+function PlantsTab({ data }: { data: ShelfData }) {
+  const gh = data.greenhouse!;
+  const [edit, setEdit] = useState<{ plant: Plant | null; open: boolean; n: number }>({ plant: null, open: false, n: 0 });
+  const [picked, setPicked] = useState<string | null>(null);
+  const onPick = useCallback((id: string | null) => setPicked(id), []);
+  const viewer = useRef<HTMLDivElement>(null);
+  const W = gh.width_cm ?? 60;
+  const D = gh.depth_cm ?? 40;
+  const checks = openChecks(data);
+  const unplaced = data.active.filter((p) => p.row == null || p.slot == null);
+  // row 1 = front (towards the camera, +z), slot 1 = left.
+  const pos = (row: number, slot: number) => ({ x: -W / 2 + ((slot - 0.5) * W) / gh.slots, z: D / 2 - ((row - 0.5) * D) / gh.rows });
+  const pots = useMemo<ViewerPlant[]>(() => {
+    const placed = data.active.filter((p) => p.row != null && p.slot != null);
+    const asked = (row: number | null, slot: number | null) => checks.some(({ st }) => st.row === row && st.slot === slot);
+    return [
+      // a plant standing on a place that still needs a check carries the mark in its label
+      ...placed.map((p) => ({
+        id: p.plant_id,
+        name: `${p.name} ${placeLabel(p.row, p.slot)}${asked(p.row, p.slot) ? " · 확인 필요" : ""}`,
+        crop: p.crop ?? "alocasia",
+        ...pos(p.row!, p.slot!),
+      })),
+      ...checks
+        .filter(({ st }) => !placed.some((p) => p.row === st.row && p.slot === st.slot))
+        .map(({ st }) => ({
+          id: `check-${st.item_id}`,
+          name: `확인 필요 ${st.item_id}번 ${placeLabel(st.row, st.slot)}`,
+          crop: st.crop ?? "alocasia",
+          ...pos(st.row, st.slot),
+        })),
+    ];
+    // data changes identity on every repository change; that is when the scene must be rebuilt
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  const viewGh = useMemo(() => ({ w: gh.width_cm, d: gh.depth_cm, light: gh.light }), [gh]);
+  const pickedName = pots.find((p) => p.id === picked)?.name;
+
+  function show(p: Plant) {
+    setPicked(p.plant_id);
+    viewer.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  return (
+    <div className="space-y-3">
+      {checks.length > 0 && (
+        <Link
+          href={`/greenhouses/${gh.id}/scan/${checks[0].rec.scan_id}`}
+          className="flex min-h-12 items-center gap-2 rounded-xl bg-warn-soft px-3 font-semibold text-warn"
+        >
+          <MarkBadge mark="needs_check" /> 마지막 스캔에서 {checks.length}개를 확인해 주세요
+        </Link>
+      )}
+      {pots.length > 0 && (
+        <div ref={viewer} className="scroll-mt-16 space-y-2">
+          <Viewer3D gh={viewGh} plants={pots} onPick={onPick} focusId={picked} />
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {pickedName ? `고른 식물: ${pickedName}` : "목록이나 화분을 누르면 그 식물을 가까이 보여 줘요."}
+          </p>
+          {picked && data.active.some((p) => p.plant_id === picked) && (
+            <Link href={`/greenhouses/${gh.id}?tab=rec&plant=${picked}`} className="flex min-h-11 items-center justify-center rounded-xl border bg-card font-semibold">
+              이 식물 기록 보기
+            </Link>
+          )}
+          {checks.length > 0 && (
+            <p className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">
+              확인 필요 표시: {checks.map(({ st }) => `${st.item_id}번 (${placeLabel(st.row, st.slot)})`).join(", ")}
+            </p>
+          )}
+          {unplaced.length > 0 && <p className="text-sm text-muted-foreground">자리 미정 {unplaced.length}개는 3D 에 없어요.</p>}
+        </div>
+      )}
+      <section className="rounded-2xl border bg-card px-2">
+        <h2 className="px-2 pt-3 text-base font-bold">식물 {data.active.length}</h2>
+        {data.active.length === 0 && <p className="px-2 py-3 text-muted-foreground">등록된 식물이 없어요.</p>}
+        <ul>
+          {[...data.active]
+            .sort((a, b) => (a.row ?? 99) - (b.row ?? 99) || (a.slot ?? 99) - (b.slot ?? 99))
+            .map((p) => (
+              <li key={p.plant_id} className="flex items-center gap-1 border-b last:border-b-0">
+                <button
+                  type="button"
+                  aria-pressed={picked === p.plant_id}
+                  aria-label={`${p.name} 3D 에서 보기`}
+                  className={cn(
+                    "flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 py-3 text-left",
+                    picked === p.plant_id && "bg-accent",
+                  )}
+                  onClick={() => show(p)}
+                >
+                  <span className="inline-flex h-7 min-w-11 items-center justify-center rounded-lg bg-muted px-1 text-sm font-bold">
+                    {placeLabel(p.row, p.slot)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{p.name}</span>
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {cropLabel(p.crop)}
+                      {p.cultivar_name ? ` · ${p.cultivar_name}` : ""}
+                    </span>
+                  </span>
+                  <MarkBadge mark={p.registered_by === "auto" ? "auto" : "confirmed"} />
+                </button>
+                <Button
+                  variant="outline"
+                  className="h-11 shrink-0 px-3"
+                  aria-label={`${p.name} 수정`}
+                  onClick={() => setEdit((e) => ({ plant: p, open: true, n: e.n + 1 }))}
+                >
+                  수정
+                </Button>
+              </li>
+            ))}
+        </ul>
+      </section>
+      <section className="rounded-2xl border bg-card px-4">
+        <h2 className="pt-3 text-base font-bold">보관한 식물 {data.archived.length}</h2>
+        {data.archived.length === 0 && <p className="py-3 text-sm text-muted-foreground">보관한 식물이 없어요. 없어진 식물은 지우지 않고 여기에 보관해요.</p>}
+        <ul>
+          {data.archived.map((p) => (
+            <li key={p.plant_id} className="flex min-h-14 items-center gap-3 border-b py-3 last:border-b-0">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{p.name}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {p.archived_reason} · {p.archived_at ? formatWhen(p.archived_at) : ""} · 기록은 그대로 있어요
+                </span>
+              </span>
+              <Button variant="outline" className="h-11" onClick={() => getRepository().restorePlant(p.plant_id)}>
+                복원
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      {edit.plant && (
+        <EditSheet
+          key={edit.n}
+          open={edit.open}
+          onOpenChange={(open) => setEdit((e) => ({ ...e, open }))}
+          gh={gh}
+          plants={data.active}
+          plant={edit.plant}
+        />
+      )}
+    </div>
+  );
+}
+
+function ScansTab({ data }: { data: ShelfData }) {
+  const gh = data.greenhouse!;
+  if (data.scans.length === 0) return <p className="rounded-2xl border bg-card p-6 text-center text-muted-foreground">아직 스캔이 없어요.</p>;
+  return (
+    <ul className="space-y-2">
+      {data.scans.map((rec, i) => {
+        const n = summarize(rec);
+        return (
+          <li key={rec.scan_id} className="flex items-center gap-3 rounded-2xl border bg-card p-3">
+            <Image src={scanPhotoSrc(rec.scan.photo)} alt="" width={64} height={48} unoptimized className="h-12 w-16 rounded-lg object-cover" />
+            <Link href={`/greenhouses/${gh.id}/scan/${rec.scan_id}`} className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {formatWhen(rec.applied_at)} 스캔
+                {rec.undone_at && <span className="ml-1 rounded bg-muted px-1.5 text-[13px]">되돌림</span>}
+              </span>
+              <span className="block text-sm text-muted-foreground">
+                자동 {n.auto} · 확인함 {n.confirmed} · 수정함 {n.edited} · 제외 {n.excluded}
+                {n.needs_check ? ` · 확인 필요 ${n.needs_check}` : ""}
+              </span>
+            </Link>
+            {i === 0 && data.canUndoLatest && (
+              <Button variant="outline" className="h-11" onClick={() => window.confirm(`이 스캔 전 상태로 되돌릴까요? ${takenBackNote(getRepository().mode)}`) && getRepository().undoLatestScan(gh.id)}
+              >
+                되돌리기
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

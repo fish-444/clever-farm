@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<!-- Petiole keypoint page (C44 K1). Copied next to a generated data.js (window.KP_DATA) by
+     runs/261203_petiole_kp/k1_build_page.py. Open as a file:// page in Chrome or Edge.
+     Shows per petiole: base / mid / junction derived from the owner line, and a tip candidate from a leaf-mask
+     proposal. The owner accepts or clicks the tip, moves points, sets visibility 0 / 1 / 2, clicks the pot rim centre.
+     Answers: one JSON per item in the folder the owner picks (data/labels/petiole_keypoints/human). No computed verdict. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>잎자루 점 확인</title>
+<style>
+  body { margin: 0; font: 14px/1.4 "Malgun Gothic", sans-serif; background: #1d1f21; color: #ddd; display: flex; height: 100vh; overflow: hidden; }
+  #side { width: 330px; padding: 10px; box-sizing: border-box; overflow-y: auto; background: #26292c; }
+  #main { flex: 1; position: relative; }
+  canvas { position: absolute; left: 0; top: 0; cursor: crosshair; }
+  button { font: inherit; padding: 4px 10px; margin: 2px 2px 2px 0; }
+  h3 { margin: 12px 0 4px; font-size: 14px; color: #fff; }
+  .k { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid #777; border-radius: 3px; text-align: center; color: #fff; font-size: 12px; }
+  .warn { color: #ffb347; }
+  .ok { color: #7fd17f; }
+  .dim { color: #999; }
+  #items div { cursor: pointer; padding: 1px 4px; }
+  #items div.cur { background: #3b4754; }
+  #pet div { cursor: pointer; padding: 1px 4px; }
+  #pet div.cur { background: #3b4754; }
+  table { border-collapse: collapse; } td { padding: 1px 6px 1px 0; }
+</style>
+</head>
+<body>
+<div id="side">
+  <div><button id="pick">답 폴더 연결</button> <span id="conn" class="warn">연결 안 됨</span></div>
+  <div class="dim" id="hint">data/labels/petiole_keypoints/human 폴더를 고릅니다.</div>
+  <div><button id="prev">◀ 이전</button><button id="next">다음 ▶</button> <span id="pos"></span></div>
+  <div id="state"></div>
+  <h3>고른 잎자루</h3>
+  <div id="sel"></div>
+  <h3>키</h3>
+  <table>
+    <tr><td><span class="k">A</span></td><td>잎끝 후보 수락하고 다음 잎자루</td></tr>
+    <tr><td>빈 곳 클릭</td><td>고른 잎자루의 잎끝을 그 자리에</td></tr>
+    <tr><td>점 끌기</td><td>밑동·접합점·잎끝·화분 테 옮기기</td></tr>
+    <tr><td><span class="k">0</span><span class="k">1</span><span class="k">2</span></td><td>마지막에 만진 점의 가시성<br>2 보임 · 1 가렸지만 추정 · 0 화면 밖/알 수 없음</td></tr>
+    <tr><td><span class="k">X</span></td><td>잎끝이 화면에 없음 (가시성 0)</td></tr>
+    <tr><td><span class="k">P</span> 뒤 클릭</td><td>화분 테 중심</td></tr>
+    <tr><td><span class="k">D</span></td><td>이 잎자루 제외 / 되돌리기</td></tr>
+    <tr><td><span class="k">R</span></td><td>이 잎자루를 처음 제안으로 되돌리기</td></tr>
+    <tr><td><span class="k">Tab</span></td><td>다음 잎자루 (Shift: 이전)</td></tr>
+    <tr><td><span class="k">S</span></td><td>저장 (항목을 넘길 때도 저장)</td></tr>
+    <tr><td><span class="k">←</span><span class="k">→</span></td><td>이전 / 다음 항목</td></tr>
+    <tr><td>휠 / 오른쪽 끌기</td><td>확대 / 이동 · <span class="k">F</span> 전체 보기</td></tr>
+    <tr><td><span class="k">M</span></td><td>잎 마스크 윤곽 켜기/끄기</td></tr>
+  </table>
+  <div class="dim">빨강 밑동 · 노랑 중간(규칙으로 계산) · 분홍 접합점 · 초록 잎끝(점선 = 아직 후보) · 파랑 화분 테. 속이 빈 점 = 가시성 1, × = 0.</div>
+  <h3>잎자루</h3>
+  <div id="pet"></div>
+  <h3>항목</h3>
+  <div id="items"></div>
+</div>
+<div id="main"><canvas id="cv"></canvas></div>
+<script src="data.js"></script>
+<script>
+"use strict";
+const DATA = window.KP_DATA, ITEMS = DATA.items;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), $ = id => document.getElementById(id);
+const COL = {base: "#ff3b30", mid: "#ffd60a", junction: "#ff4fd8", tip: "#34c759", pot_rim: "#3aa0ff"};
+const NAME = {base: "밑동", mid: "중간", junction: "접합점", tip: "잎끝", pot_rim: "화분 테"};
+let handle = null, cur = 0, sel = 0, active = "tip", view = {s: 1, x: 0, y: 0}, img = null, showMasks = true, potMode = false, drag = null, dirty = false;
+const ANS = {};   // item_id -> answer (kept in memory; written to the folder on save)
+
+function fresh(item) {
+  return {schema: "petiole-keypoints-human-1", task: "petiole_keypoints", item_id: item.item_id, photo_id: item.photo_id, crop: item.crop,
+    coordinates: "item pixels; photo x = crop[0] + x, photo y = crop[1] + y", visibility: "2 visible, 1 occluded but inferable, 0 out of frame or not inferable",
+    petioles: item.petioles.map(freshPet), pot_rim: item.pot_rim_proposal ? {xy: item.pot_rim_proposal.xy.slice(), v: 2, source: "pot_box_proposal", accepted: false} : null,
+    opened: false, saved_at: null};
+}
+function freshPet(p) {
+  return {petiole_id: p.petiole_id, axial_ids: p.axial_ids, excluded: false,
+    base: {xy: p.base.slice(), v: 2, moved: false}, junction: {xy: p.junction.slice(), v: 2, moved: false, true_junction: p.junction_is_true_junction},
+    mid: {xy: p.mid.slice(), v: p.mid_in_hidden_gap ? 1 : 2, rule: "half arc length base -> junction along the owner line"},
+    tip: p.tip_candidate ? {xy: p.tip_candidate.xy.slice(), v: 2, source: "mask_candidate", accepted: false} : {xy: null, v: null, source: "none", accepted: false}};
+}
+function A() { const it = ITEMS[cur]; return ANS[it.item_id] || (ANS[it.item_id] = fresh(it)); }
+function P() { return A().petioles[sel]; }
+function src(i) { return ITEMS[cur].petioles[i === undefined ? sel : i]; }
+
+// mid follows the fixed rule when an end is moved: half the arc length of [base, interior line points, junction]
+function remid(i) {
+  const a = A().petioles[i], s = src(i), pts = [a.base.xy].concat(s.line.slice(1, -1), [a.junction.xy]);
+  let total = 0; const seg = [];
+  for (let k = 0; k < pts.length - 1; k++) { const d = Math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]); seg.push(d); total += d; }
+  let acc = 0;
+  for (let k = 0; k < seg.length; k++) {
+    if (acc + seg[k] >= total / 2 && seg[k] > 0) { const t = (total / 2 - acc) / seg[k];
+      a.mid.xy = [+(pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t).toFixed(1), +(pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t).toFixed(1)]; return; }
+    acc += seg[k];
+  }
+}
+function tipDone(a) { return a.excluded || a.tip.accepted || a.tip.v === 0; }
+function itemDone(id) { const a = ANS[id]; return !!a && a.petioles.every(tipDone); }
+
+function toScreen(p) { return [p[0] * view.s + view.x, p[1] * view.s + view.y]; }
+function toItem(x, y) { return [(x - view.x) / view.s, (y - view.y) / view.s]; }
+function fit() {
+  const it = ITEMS[cur], w = it.img_size[0], h = it.img_size[1];
+  view.s = Math.min(cv.width / w, cv.height / h) * 0.97; view.x = (cv.width - w * view.s) / 2; view.y = (cv.height - h * view.s) / 2;
+}
+function resize() { const m = $("main"); cv.width = m.clientWidth; cv.height = m.clientHeight; draw(); }
+
+function dot(p, colour, v, big, dashed) {
+  const [x, y] = toScreen(p), r = big ? 7 : 5;
+  ctx.lineWidth = 2; ctx.strokeStyle = "#000"; ctx.fillStyle = colour; ctx.setLineDash(dashed ? [3, 3] : []);
+  ctx.beginPath(); ctx.arc(x, y, r + 1.5, 0, 7); ctx.stroke();
+  ctx.strokeStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+  if (v === 2 && !dashed) ctx.fill(); else ctx.stroke();
+  ctx.setLineDash([]);
+  if (v === 0) { ctx.beginPath(); ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke(); }
+}
+function line(a, b, colour, w, dash) {
+  const p = toScreen(a), q = toScreen(b); ctx.strokeStyle = colour; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]);
+}
+function draw() {
+  const it = ITEMS[cur], a = A();
+  ctx.fillStyle = "#111"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (img && img.complete && img.naturalWidth) ctx.drawImage(img, view.x, view.y, it.img_size[0] * view.s, it.img_size[1] * view.s);
+  else { ctx.strokeStyle = "#555"; ctx.strokeRect(view.x, view.y, it.img_size[0] * view.s, it.img_size[1] * view.s); }
+  if (showMasks) { ctx.strokeStyle = "rgba(0,255,255,0.55)"; ctx.lineWidth = 1;
+    for (const poly of it.mask_outlines) { ctx.beginPath(); poly.forEach((p, k) => { const q = toScreen(p); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.closePath(); ctx.stroke(); } }
+  a.petioles.forEach((p, i) => {
+    const on = i === sel, s = it.petioles[i];
+    ctx.globalAlpha = p.excluded ? 0.25 : (on ? 1 : 0.6);
+    const lp = [p.base.xy].concat(s.line.slice(1, -1), [p.junction.xy]);
+    for (let k = 0; k < lp.length - 1; k++) line(lp[k], lp[k + 1], on ? "#fff" : "#bbb", on ? 2.5 : 1.5);
+    if (p.tip.xy) line(p.junction.xy, p.tip.xy, COL.tip, on ? 2 : 1, p.tip.accepted ? [] : [5, 4]);
+    dot(p.base.xy, COL.base, p.base.v, on); dot(p.mid.xy, COL.mid, p.mid.v, false); dot(p.junction.xy, COL.junction, p.junction.v, on);
+    if (p.tip.xy) dot(p.tip.xy, COL.tip, p.tip.v, on, !p.tip.accepted);
+    const q = toScreen(p.junction.xy); ctx.font = "12px sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.fillStyle = tipDone(p) ? "#7fd17f" : "#fff";
+    ctx.strokeText(String(i + 1), q[0] + 9, q[1] - 7); ctx.fillText(String(i + 1), q[0] + 9, q[1] - 7);
+    ctx.globalAlpha = 1;
+  });
+  if (a.pot_rim && a.pot_rim.xy) dot(a.pot_rim.xy, COL.pot_rim, a.pot_rim.v, true, a.pot_rim.accepted === false);
+  panel();
+}
+function panel() {
+  const it = ITEMS[cur], a = A(), p = a.petioles[sel], s = it.petioles[sel];
+  $("pos").textContent = (cur + 1) + " / " + ITEMS.length + " · " + it.item_id;
+  const done = Object.keys(ANS).filter(itemDone).length;
+  $("state").innerHTML = "<span class='dim'>" + it.round + " · " + it.view_by_claude + " · 잎자루 " + a.petioles.length + "개</span><br>끝난 항목 " + done + " / " + ITEMS.length +
+    (dirty ? " · <span class='warn'>저장 안 된 변경</span>" : "") + (potMode ? "<br><span class='warn'>화분 테 중심을 클릭하세요</span>" : "") +
+    "<br>화분 테: " + (a.pot_rim ? (a.pot_rim.xy ? "있음 (가시성 " + a.pot_rim.v + ")" : "화면에 없음") : "<span class='dim'>안 정함</span>");
+  if (!p) { $("sel").textContent = "잎자루 없음"; return; }
+  const marks = [];
+  if (s.reversed) marks.push("방향을 뒤집은 선");
+  if (!s.junction_is_true_junction) marks.push("선 끝이 항목 테두리 — 접합점이 아닐 수 있음");
+  if (s.k1_review.indexOf("end_far") >= 0) marks.push("선 끝이 잎몸(마스크)에서 멂 — 접합점을 옮겨 주세요");
+  if (s.k1_review.indexOf("short") >= 0) marks.push("짧은 선 — 양 끝을 옮기거나 제외");
+  if (!s.tip_candidate) marks.push("잎끝 후보 없음 — 클릭해 주세요");
+  const row = k => "<tr><td style='color:" + COL[k] + "'>" + (active === k ? "▶ " : "") + NAME[k] + "</td><td>" + (p[k].xy ? "가시성 " + p[k].v : (p[k].v === 0 ? "화면에 없음" : "없음")) +
+    (p[k].moved ? " · 옮김" : "") + (k === "tip" && p.tip.xy ? (p.tip.accepted ? " · 확인" : " · <span class='warn'>후보</span>") : "") + "</td></tr>";
+  $("sel").innerHTML = "<b>" + (sel + 1) + "</b> " + p.petiole_id + (p.excluded ? " <span class='warn'>제외</span>" : "") +
+    "<table>" + row("base") + row("mid") + row("junction") + row("tip") + "</table>" + marks.map(m => "<div class='warn'>· " + m + "</div>").join("");
+  $("pet").innerHTML = a.petioles.map((q, i) => "<div data-i='" + i + "' class='" + (i === sel ? "cur" : "") + "'><span class='" + (tipDone(q) ? "ok" : "warn") + "'>" +
+    (q.excluded ? "제외" : tipDone(q) ? "✓" : "…") + "</span> " + (i + 1) + ". " + q.axial_ids.join("+") + (it.petioles[i].k1_review.length || !it.petioles[i].junction_is_true_junction ? " <span class='warn'>!</span>" : "") + "</div>").join("");
+  $("items").innerHTML = ITEMS.map((x, i) => "<div data-i='" + i + "' class='" + (i === cur ? "cur" : "") + "'><span class='" + (itemDone(x.item_id) ? "ok" : "dim") + "'>" +
+    (itemDone(x.item_id) ? "✓" : "·") + "</span> " + x.item_id + " <span class='dim'>(" + x.petioles.length + ")</span></div>").join("");
+}
+
+function nearest(x, y) {   // the closest draggable point within 12 screen px: {i, k}
+  const a = A(); let best = null, bd = 12;
+  const test = (p, i, k) => { if (!p) return; const q = toScreen(p), d = Math.hypot(q[0] - x, q[1] - y); if (d < bd || (d === bd && i === sel)) { bd = d; best = {i, k}; } };
+  a.petioles.forEach((p, i) => { test(p.base.xy, i, "base"); test(p.junction.xy, i, "junction"); test(p.tip.xy, i, "tip"); });
+  if (a.pot_rim) test(a.pot_rim.xy, -1, "pot_rim");
+  // prefer the selected petiole when it is about as close
+  a.petioles.forEach((p, i) => { if (i !== sel) return; for (const k of ["base", "junction", "tip"]) { if (!p[k].xy) continue; const q = toScreen(p[k].xy); if (Math.hypot(q[0] - x, q[1] - y) < Math.min(12, bd + 4)) best = {i, k}; } });
+  return best;
+}
+function clamp(p) { const s = ITEMS[cur].img_size; return [+Math.max(0, Math.min(s[0], p[0])).toFixed(1), +Math.max(0, Math.min(s[1], p[1])).toFixed(1)]; }
+
+cv.addEventListener("contextmenu", e => e.preventDefault());
+cv.addEventListener("mousedown", e => {
+  if (e.button === 2 || e.button === 1) { drag = {pan: true, x: e.offsetX, y: e.offsetY}; return; }
+  const a = A(), at = clamp(toItem(e.offsetX, e.offsetY));
+  if (potMode) { a.pot_rim = {xy: at, v: 2, source: "owner_click", accepted: true}; potMode = false; active = "pot_rim"; dirty = true; draw(); return; }
+  const hit = nearest(e.offsetX, e.offsetY);
+  if (hit) { if (hit.i >= 0) sel = hit.i; active = hit.k; drag = {hit, moved: false}; draw(); return; }
+  const p = P(); if (!p || p.excluded) return;
+  p.tip = {xy: at, v: 2, source: "owner_click", accepted: true}; active = "tip"; dirty = true; drag = {hit: {i: sel, k: "tip"}, moved: true}; draw();
+});
+cv.addEventListener("mousemove", e => {
+  if (!drag) return;
+  if (drag.pan) { view.x += e.offsetX - drag.x; view.y += e.offsetY - drag.y; drag.x = e.offsetX; drag.y = e.offsetY; draw(); return; }
+  const a = A(), at = clamp(toItem(e.offsetX, e.offsetY)), h = drag.hit;
+  if (h.k === "pot_rim") { a.pot_rim.xy = at; a.pot_rim.accepted = true; if (a.pot_rim.source === "pot_box_proposal") a.pot_rim.source = "pot_box_proposal_moved"; }
+  else { const pt = a.petioles[h.i][h.k]; pt.xy = at;
+    if (h.k === "tip") { pt.accepted = true; if (pt.source === "mask_candidate") pt.source = "mask_candidate_moved"; if (pt.v === null || pt.v === 0) pt.v = 2; }
+    else { pt.moved = true; remid(h.i); } }
+  drag.moved = true; dirty = true; draw();
+});
+window.addEventListener("mouseup", () => { drag = null; });
+cv.addEventListener("wheel", e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.2 : 1 / 1.2, p = toItem(e.offsetX, e.offsetY);
+  view.s = Math.max(0.02, Math.min(20, view.s * f)); view.x = e.offsetX - p[0] * view.s; view.y = e.offsetY - p[1] * view.s; draw(); }, {passive: false});
+
+function step(d) { const n = A().petioles.length; if (n) { sel = (sel + d + n) % n; active = "tip"; draw(); } }
+function nextOpen() { const ps = A().petioles; for (let k = 1; k <= ps.length; k++) { const i = (sel + k) % ps.length; if (!tipDone(ps[i])) { sel = i; active = "tip"; return; } } }
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase(), a = A(), p = P();
+  if (k === "tab") { e.preventDefault(); step(e.shiftKey ? -1 : 1); return; }
+  if (k === "arrowright") { go(cur + 1); return; }
+  if (k === "arrowleft") { go(cur - 1); return; }
+  if (k === "s") { save(); return; }
+  if (k === "f") { fit(); draw(); return; }
+  if (k === "m") { showMasks = !showMasks; draw(); return; }
+  if (k === "p") { potMode = !potMode; draw(); return; }
+  if (active === "pot_rim" && "012".indexOf(k) >= 0 && k.length === 1 && a.pot_rim) { a.pot_rim.v = +k; a.pot_rim.accepted = true; if (k === "0") a.pot_rim.xy = null; dirty = true; draw(); return; }
+  if (!p) return;
+  if (k === "a") { if (p.tip.xy && !p.excluded) { p.tip.accepted = true; dirty = true; } nextOpen(); draw(); return; }
+  if (k === "x") { p.tip = {xy: null, v: 0, source: "owner_not_in_frame", accepted: true}; dirty = true; nextOpen(); draw(); return; }
+  if (k === "d") { p.excluded = !p.excluded; dirty = true; draw(); return; }
+  if (k === "r") { a.petioles[sel] = freshPet(src()); dirty = true; draw(); return; }
+  if ("012".indexOf(k) >= 0 && k.length === 1 && active !== "pot_rim") {
+    const pt = p[active]; if (active === "tip" && !pt.xy && k !== "0") return;
+    pt.v = +k; if (active === "tip") { pt.accepted = true; if (k === "0") { pt.xy = null; pt.source = "owner_not_in_frame"; } } dirty = true; draw(); }
+});
+$("pet").addEventListener("click", e => { const d = e.target.closest("div[data-i]"); if (d) { sel = +d.dataset.i; active = "tip"; draw(); } });
+$("items").addEventListener("click", e => { const d = e.target.closest("div[data-i]"); if (d) go(+d.dataset.i); });
+$("prev").onclick = () => go(cur - 1); $("next").onclick = () => go(cur + 1);
+
+async function save() {
+  const a = A(); a.opened = true;
+  if (!handle) { $("conn").textContent = "연결 안 됨 — 저장 못 함"; return false; }
+  try {
+    a.saved_at = new Date().toISOString();
+    const fh = await handle.getFileHandle(a.item_id + ".json", {create: true}), w = await fh.createWritable();
+    await w.write(JSON.stringify(a, null, 1)); await w.close(); dirty = false; $("conn").textContent = "저장됨 " + a.item_id; $("conn").className = "ok";
+  } catch (err) { $("conn").textContent = "저장 실패: " + err.message; $("conn").className = "warn"; return false; }
+  panel(); return true;
+}
+async function go(i) {
+  if (i < 0 || i >= ITEMS.length) return;
+  if (dirty) await save();
+  cur = i; sel = 0; active = "tip"; potMode = false; load();
+}
+function load() {
+  const it = ITEMS[cur]; img = new Image(); img.onload = draw; img.src = it.image_url; fit();
+  const ps = A().petioles; sel = Math.max(0, ps.findIndex(p => !tipDone(p))); draw();
+}
+$("pick").onclick = async () => {
+  if (!window.showDirectoryPicker) { $("conn").textContent = "이 브라우저는 폴더 저장을 지원하지 않습니다 (Chrome / Edge)"; return; }
+  try { handle = await window.showDirectoryPicker({mode: "readwrite"}); } catch (e) { return; }
+  let n = 0;
+  for (const it of ITEMS) {   // read answers saved earlier
+    try { const f = await (await handle.getFileHandle(it.item_id + ".json")).getFile(), a = JSON.parse(await f.text());
+      if (a.schema === "petiole-keypoints-human-1" && a.petioles.length === it.petioles.length) { ANS[it.item_id] = a; n++; } } catch (e) { /* none yet */ }
+  }
+  $("conn").textContent = "연결됨 (" + handle.name + ") · 저장된 답 " + n + "개"; $("conn").className = "ok"; $("hint").textContent = ""; dirty = false; load();
+};
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("resize", resize);
+window.__kp = {ANS, A, state: () => ({cur, sel, active, dirty})};   // for checks in the console
+resize(); load();
+</script>
+</body>
+</html>

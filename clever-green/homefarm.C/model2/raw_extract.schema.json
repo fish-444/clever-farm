@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "homefarm.C/model2/raw_extract.schema.json",
+  "title": "raw_extract core-tier record (raw.json), one photo",
+  "description": "R0 proposal (2026-12-06); implemented for the dry run by model2/raw_extract (owner approval 2026-12-06, decision C46), not wired into the app. Raw measurements only: no verdict, grade, class-from-threshold, cause or advice may appear in any field. All geometry is PROJECTED 2D image geometry unless a field name says otherwise. Field lists per group are in CONTRACT.md section 4; stat groups are open maps of `measure` so the owner's choices (contour N, bins, wrapper form) do not change the schema shape.",
+  "type": "object",
+  "required": ["schema_version", "tier", "status", "photo", "camera", "provenance"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "0.2"},
+    "tier": {"enum": ["core", "extended"]},
+    "status": {
+      "description": "ok = extraction ran; not_alocasia = v1 scope gate, nothing else is extracted (plant, leaves, petioles, plant_geometry, graph absent).",
+      "enum": ["ok", "not_alocasia"]
+    },
+    "photo": {
+      "type": "object",
+      "required": ["photo_id", "width_px", "height_px", "sha256"],
+      "additionalProperties": false,
+      "properties": {
+        "photo_id": {"type": "string"},
+        "external_plant_id": {"type": ["string", "null"], "description": "Given by the caller only. Never inferred from the photo."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "width_px": {"type": "integer", "minimum": 1},
+        "height_px": {"type": "integer", "minimum": 1},
+        "capture_time": {"type": ["string", "null"]},
+        "crop_scope": {"$ref": "#/$defs/measure", "description": "How the Alocasia gate was answered (owner choice O3)."}
+      }
+    },
+    "camera": {
+      "description": "Each entry only if available, else value null with unresolved_reason. No pixel-to-cm conversion without calibration evidence.",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/measure"}
+    },
+    "correction": {
+      "description": "Photometric correction actually applied to the pixels the colour block was measured on (estimator, gains, exposure gain, params_sha256), or applied=false.",
+      "type": "object",
+      "required": ["applied"],
+      "properties": {"applied": {"type": "boolean"}},
+      "additionalProperties": {"$ref": "#/$defs/measure"}
+    },
+    "plant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canopy_box": {"$ref": "#/$defs/box_or_unresolved"},
+        "pot_box": {"$ref": "#/$defs/box_or_unresolved"},
+        "canopy_pot_association": {"$ref": "#/$defs/measure"},
+        "pot_width_px": {"$ref": "#/$defs/measure", "description": "Image scale proxy, not a physical measurement."}
+      }
+    },
+    "leaves": {"type": "array", "items": {"$ref": "#/$defs/leaf"}},
+    "petioles": {"type": "array", "items": {"$ref": "#/$defs/petiole"}},
+    "plant_geometry": {
+      "type": "object",
+      "required": ["leaf_offset", "pipeline_lean"],
+      "properties": {
+        "leaf_offset": {"$ref": "#/$defs/measure_group", "description": "Existing providers/organ.py::leaf_offset (leaf_offset_v1). NEVER computed from pipeline_lean."},
+        "pipeline_lean": {"$ref": "#/$defs/measure_group", "description": "Existing providers/organ.py::pipeline_lean (owner petiole lines only). NEVER computed from leaf_offset."}
+      },
+      "additionalProperties": {"$ref": "#/$defs/measure_group"}
+    },
+    "structural_graph_file": {"$ref": "#/$defs/array_ref"},
+    "arrays": {
+      "description": "Dense arrays stored outside raw.json (npz). Quantitative maps are never stored only as images.",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/array_ref"}
+    },
+    "existing_rules_in_effect": {
+      "description": "Thresholds of existing code that shaped this record, value and effect, unchanged (CONTRACT.md section 9).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule", "value", "effect"],
+        "properties": {"rule": {"type": "string"}, "value": {}, "effect": {"type": "string"}, "defined_in": {"type": "string"}}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["code_version", "model_files", "switches", "timestamp"],
+      "additionalProperties": false,
+      "properties": {
+        "code_version": {"type": "string"},
+        "params_sha256": {"type": "string"},
+        "model_files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["role", "name", "sha256"],
+            "properties": {
+              "role": {"type": "string"}, "name": {"type": "string"}, "path": {"type": "string"},
+              "sha256": {"type": ["string", "null"]}, "licence": {"type": "string"}, "revision": {"type": ["string", "null"]},
+              "reproducibility": {"enum": ["local_deterministic", "local_tolerance_measured", "remote_not_reproducible_over_time"]}
+            }
+          }
+        },
+        "remote_calls": {
+          "type": "array",
+          "items": {"type": "object", "properties": {"service": {"type": "string"}, "model_version": {"type": ["string", "null"]}, "response_sha256": {"type": "string"}, "called_at": {"type": "string"}}}
+        },
+        "switches": {"type": "object", "additionalProperties": {"type": "string"}},
+        "runtime_s": {"type": "object", "additionalProperties": {"type": "number"}},
+        "timestamp": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "failure_code": {
+      "enum": ["no_canopy_box", "no_pot_box", "no_petiole_found", "occluded", "outside_frame", "border_mask", "mask_low_convexity",
+               "model_unavailable", "timeout", "not_alocasia",
+               "no_leaf_box", "no_leaf_mask", "no_owner_lines", "not_in_file", "no_calibration", "not_requested"]
+    },
+    "wrapped": {
+      "description": "Full value wrapper (prompt section 9).",
+      "type": "object",
+      "required": ["value", "measurement_type", "source", "is_proposal"],
+      "additionalProperties": false,
+      "properties": {
+        "value": {},
+        "unit": {"type": ["string", "null"]},
+        "measurement_type": {"enum": ["direct", "derived", "proposal", "inferred_relation", "unresolved", "geometric_skeleton"]},
+        "source": {"type": "array", "items": {"type": "string"}},
+        "is_proposal": {"type": "boolean"},
+        "visibility": {"enum": [0, 1, 2, null]},
+        "model_score": {"type": ["number", "null"], "description": "Not a probability of correctness."},
+        "uncertainty": {"type": ["number", "null"]},
+        "unresolved_reason": {"anyOf": [{"$ref": "#/$defs/failure_code"}, {"type": "null"}]},
+        "existing_rule": {"type": ["string", "null"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"measurement_type": {"const": "unresolved"}}},
+         "then": {"properties": {"value": {"type": "null"}, "unresolved_reason": {"$ref": "#/$defs/failure_code"}}, "required": ["unresolved_reason"]}}
+      ]
+    },
+    "compact": {
+      "description": "Compact form: a bare number, string, boolean, null or numeric array. Its unit / source / is_proposal / measurement_type come from the `_meta` of the enclosing measure_group. Allowed only inside a measure_group that has `_meta` (owner choice O1).",
+      "type": ["number", "string", "boolean", "null", "array"]
+    },
+    "measure": {"anyOf": [{"$ref": "#/$defs/wrapped"}, {"$ref": "#/$defs/compact"}]},
+    "group_meta": {
+      "type": "object",
+      "required": ["measurement_type", "source", "is_proposal"],
+      "properties": {
+        "measurement_type": {"enum": ["direct", "derived", "proposal", "inferred_relation", "unresolved", "geometric_skeleton"]},
+        "source": {"type": "array", "items": {"type": "string"}},
+        "is_proposal": {"type": "boolean"},
+        "units": {"type": "object", "additionalProperties": {"type": "string"}},
+        "coordinate_system": {"enum": ["photo_px", "photo_norm", "plant_relative", "pot_relative", "depth_native", null]},
+        "unresolved_reason": {"anyOf": [{"$ref": "#/$defs/failure_code"}, {"type": "null"}]},
+        "values_withheld_reason": {"anyOf": [{"$ref": "#/$defs/failure_code"}, {"type": "null"}]},
+        "existing_rule": {"type": ["string", "null"]},
+        "limits": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "measure_group": {
+      "type": "object",
+      "properties": {"_meta": {"$ref": "#/$defs/group_meta"}},
+      "additionalProperties": {"anyOf": [{"$ref": "#/$defs/measure"}, {"$ref": "#/$defs/measure_group"}]}
+    },
+    "point": {
+      "type": "object",
+      "required": ["visibility", "source", "measurement_type", "is_proposal"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {"type": "number"}, "y": {"type": "number"},
+        "x_norm": {"type": "number"}, "y_norm": {"type": "number"},
+        "visibility": {"enum": [0, 1, 2], "description": "0 unresolved / 1 inferred / 2 visible_evidence"},
+        "source": {"type": "array", "items": {"type": "string"}},
+        "measurement_type": {"enum": ["direct", "derived", "proposal", "inferred_relation", "unresolved"]},
+        "origin": {"enum": ["detected", "derived"]},
+        "derived": {"type": "boolean"},
+        "is_proposal": {"type": "boolean"},
+        "model_score": {"type": ["number", "null"]},
+        "unresolved_reason": {"anyOf": [{"$ref": "#/$defs/failure_code"}, {"type": "null"}]}
+      },
+      "allOf": [
+        {"if": {"properties": {"visibility": {"const": 0}}},
+         "then": {"not": {"anyOf": [{"required": ["x"]}, {"required": ["y"]}, {"required": ["x_norm"]}, {"required": ["y_norm"]}]}},
+         "else": {"required": ["x", "y"]}}
+      ]
+    },
+    "box": {
+      "type": "object",
+      "required": ["xyxy", "source", "is_proposal"],
+      "properties": {
+        "xyxy": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+        "xyxy_norm": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+        "score": {"type": ["number", "null"]},
+        "source": {"type": "array", "items": {"type": "string"}},
+        "is_proposal": {"type": "boolean"}
+      }
+    },
+    "unresolved": {
+      "type": "object",
+      "required": ["unresolved_reason"],
+      "additionalProperties": false,
+      "properties": {"unresolved_reason": {"$ref": "#/$defs/failure_code"}, "detail": {"type": "string"}}
+    },
+    "box_or_unresolved": {"anyOf": [{"$ref": "#/$defs/box"}, {"$ref": "#/$defs/unresolved"}]},
+    "array_ref": {
+      "description": "Pointer to one array in an npz file next to raw.json.",
+      "type": "object",
+      "required": ["file", "key", "shape", "dtype", "sha256", "source", "is_proposal"],
+      "properties": {
+        "file": {"type": "string"}, "key": {"type": "string"},
+        "shape": {"type": "array", "items": {"type": "integer"}},
+        "dtype": {"type": "string"},
+        "coordinate_system": {"type": "string"},
+        "crop_offset_xy": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "scale_to_photo": {"type": ["array", "null"], "items": {"type": "number"}},
+        "units": {"type": ["string", "null"]},
+        "normalisation": {"type": ["string", "null"]},
+        "validity_mask_key": {"type": ["string", "null"]},
+        "source": {"type": "array", "items": {"type": "string"}},
+        "is_proposal": {"type": "boolean"},
+        "sha256": {"type": "string"},
+        "tier": {"enum": ["core", "extended"]}
+      }
+    },
+    "leaf": {
+      "type": "object",
+      "required": ["leaf_local_id", "box", "counted"],
+      "additionalProperties": false,
+      "properties": {
+        "leaf_local_id": {"type": "string", "description": "Photo-local only (sorted left-to-right, then top-to-bottom). NOT a persistent biological leaf id."},
+        "persistent_leaf_id": {"type": "null", "description": "Reserved for a later matcher. Always null in single-image extraction."},
+        "box": {"$ref": "#/$defs/box"},
+        "counted": {"type": "boolean"},
+        "stage_proposal": {"$ref": "#/$defs/measure_group"},
+        "mask": {"anyOf": [{"$ref": "#/$defs/array_ref"}, {"$ref": "#/$defs/unresolved"}]},
+        "mask_quality": {"$ref": "#/$defs/measure_group", "description": "Continuous values (sam_score, solidity, convexity, border_contact_frac, n_fragments, largest_part_share, overlap_px_moved, ...) plus existing_rule entries. No new pass/fail."},
+        "morphology": {"$ref": "#/$defs/measure_group"},
+        "contour": {"$ref": "#/$defs/measure_group"},
+        "keypoints": {"type": "object", "additionalProperties": {"$ref": "#/$defs/point"}},
+        "skeleton": {"$ref": "#/$defs/measure_group"},
+        "colour_absolute": {"$ref": "#/$defs/measure_group"},
+        "colour_own_reference": {"$ref": "#/$defs/measure_group"},
+        "colour_regional": {"$ref": "#/$defs/measure_group"},
+        "excluded_pixel_frac": {"$ref": "#/$defs/measure_group", "description": "pattern_or_sheen, shade_or_dark, clipped, edge band. Reported, never merged into any abnormal measure."},
+        "texture": {"$ref": "#/$defs/measure_group"},
+        "depth": {"$ref": "#/$defs/measure_group"},
+        "temporal_descriptors": {"$ref": "#/$defs/measure_group"}
+      }
+    },
+    "petiole": {
+      "type": "object",
+      "required": ["petiole_local_id", "points"],
+      "additionalProperties": false,
+      "properties": {
+        "petiole_local_id": {"type": "string"},
+        "box": {"$ref": "#/$defs/box"},
+        "points": {
+          "type": "object",
+          "required": ["base", "junction", "tip", "mid_derived"],
+          "properties": {
+            "base": {"$ref": "#/$defs/point"}, "junction": {"$ref": "#/$defs/point"}, "tip": {"$ref": "#/$defs/point"},
+            "mid_model": {"$ref": "#/$defs/point"},
+            "mid_derived": {"allOf": [{"$ref": "#/$defs/point"}, {"properties": {"derived": {"const": true}}, "required": ["derived"]}]}
+          },
+          "additionalProperties": false
+        },
+        "geometry": {"$ref": "#/$defs/measure_group"},
+        "depth_along_path": {"$ref": "#/$defs/measure_group"},
+        "leaf_association": {
+          "description": "Never forced. All candidates are kept.",
+          "type": "object",
+          "required": ["status", "candidates"],
+          "properties": {
+            "status": {"enum": ["visible_evidence", "inferred", "unresolved"]},
+            "chosen_leaf_local_id": {"type": ["string", "null"]},
+            "candidates": {"type": "array", "items": {"type": "object", "required": ["leaf_local_id"], "properties": {"leaf_local_id": {"type": "string"}, "association_score": {"type": ["number", "null"]}, "components": {"type": "object"}}}},
+            "unresolved_reason": {"anyOf": [{"$ref": "#/$defs/failure_code"}, {"type": "null"}]},
+            "is_proposal": {"const": true}
+          }
+        }
+      }
+    }
+  }
+}

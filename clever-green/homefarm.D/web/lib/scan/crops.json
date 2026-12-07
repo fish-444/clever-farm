@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "crops": [
+    { "id": "alocasia", "label": "관엽 (알로카시아)", "short": "알로카시아", "order": 1 },
+    { "id": "foliage_other", "label": "기타 관엽식물", "short": "관엽식물", "order": 1.5 },
+    { "id": "tomato", "label": "토마토", "short": "토마토", "order": 2 },
+    { "id": "lettuce", "label": "상추", "short": "상추", "order": 3 },
+    { "id": "succulent", "label": "다육이", "short": "다육이", "order": 4 },
+    { "id": "perilla", "label": "깻잎", "short": "깻잎", "order": 5 }
+  ],
+  "contract_crop_map": { "alocasia": "alocasia", "tomato": "tomato", "other": null }
+}

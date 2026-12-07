@@ -1,0 +1,29 @@
+{
+  "_note": "Settings of phone_analysis.v4_api (truss addendum 2026-11-25). The outputs are model proposals, never human truth. model: read from the Roboflow API on 2026-11-25 (version 4 created 2026-10-12, preprocessing 'Stretch to 880x880', source images 3024x3024). key_env: the only place the key is read from; it is never written anywhere. request.confidence_percent: low on purpose, so that the pseudo-label threshold can be chosen later from the saved outputs without calling the API again; the server-side NMS overlap is left at the API default (not sent). tiles: tile_px = the model's training size; overlap_px is an assumption (v4-scale truss 20-28 px = 69-96 px at 3024, so 128 covers the largest), to be re-checked against the pilot labels; edge_margin_px: a box touching an inner tile border is dropped as a cut object; merge_nms_iou: duplicates of one class across tiles. overlay.max_side_px: overlays are saved reduced to keep the folder small.",
+  "model": {
+    "workspace": "-ndul9",
+    "project": "tomato_top_nonboard",
+    "version": 4,
+    "model_id": "-ndul9/tomato_top_nonboard-4-rfdetr-2xlarge-t1",
+    "endpoint": "https://serverless.roboflow.com/tomato_top_nonboard/4",
+    "train_input_px": 880,
+    "train_resize": "Stretch to"
+  },
+  "key_env": "ROBOFLOW_API_KEY",
+  "request": {
+    "confidence_percent": 5,
+    "timeout_s": 90,
+    "retries": 2
+  },
+  "tiles": {
+    "tile_px": 880,
+    "overlap_px": 128,
+    "jpeg_quality": 95,
+    "edge_margin_px": 2,
+    "merge_nms_iou": 0.5
+  },
+  "overlay": {
+    "cls": "truss",
+    "max_side_px": 1512
+  }
+}

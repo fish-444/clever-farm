@@ -1,0 +1,28 @@
+*.pt
+__pycache__/
+*.pyc
+.env
+farm.db
+*.db
+farm_env.bat
+farm_env.sh
+
+# 견본 파일에 키를 적어 커밋하는 사고가 있었다. 이제 견본 파일 자체를 없애고
+# 앱이 farm_env.bat 을 직접 만든다. 이름이 farm_env 로 시작하면 예외 없이 무시한다.
+farm_env*
+
+# capture_boxes.py 가 만드는 정확도 측정 자료.
+# 사진마다 크기가 크고 사람마다 다른 사진을 쓰므로 각자 로컬에만 둔다.
+bench_data/
+
+# make_water_profile.py 가 만드는 관수 프로필.
+# 각자 받은 데이터셋에서 계산한 값이라 로컬에 둔다.
+# 없으면 watering.DEFAULT_PROFILE(잠정값)로 돈다.
+water_profile.json
+
+# 분석한 원본 사진 보관함(PHOTO_DIR).
+# 용량이 크고 각자의 온실 사진이라 로컬에만 둔다.
+photos/
+
+# 내보낸 백업 파일과 복원 직전 자동 스냅샷. 개인 기록이라 로컬에만 둔다.
+farm-backup*.json

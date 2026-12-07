@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>잎자루·밑동 표시</title>
+<style>
+  :root { --bg: #16191d; --panel: #20252b; --line: #353c45; --text: #e6e9ec; --muted: #9aa4ae; --sel: #5aa0ff;
+          --pet: #ff9f1c; --axu: #c77dff; --base: #00e5ff; --bb: #7CFC00; --bt: #ffe14d; --exc: #ff4f6d; --leaf: #7fd3ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  button, select { font: inherit; color: inherit; background: #2f353c; border: 1px solid #4a525c; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button.on { border-color: var(--sel); background: #24405f; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--sel); outline-offset: 1px; }
+  .muted { color: var(--muted); } .warn { color: #ff8a65; }
+  kbd { background: #30363d; border: 1px solid #4a525c; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 12px 16px 80px; }
+  .tile { background: var(--panel); border: 3px solid transparent; border-radius: 6px; overflow: hidden; cursor: pointer; }
+  .tile.sel { border-color: var(--sel); }
+  .tile img { display: block; width: 100%; height: 200px; object-fit: contain; background: #0d0f12; }
+  .cap { padding: 4px 6px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; }
+  .badge { border-radius: 3px; padding: 0 5px; font-weight: 600; color: #111; white-space: nowrap; background: #3fae5a; }
+  .badge.none { background: #9aa4ae; }
+  #work { position: fixed; inset: 0; background: var(--bg); display: none; z-index: 10; grid-template-columns: minmax(0, 1fr) 340px; }
+  #stage { overflow: auto; background: #0d0f12; display: flex; align-items: flex-start; }
+  #svg { display: block; flex: none; margin: 0 auto; }
+  #side { background: var(--panel); border-left: 1px solid var(--line); padding: 12px; overflow: auto; }
+  #side h2 { font-size: 14px; margin: 14px 0 6px; }
+  #side .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  #msg { min-height: 2.9em; margin-top: 10px; }
+  .leaf { fill: none; stroke: var(--leaf); stroke-width: 1.5; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .leaf.linked { stroke-dasharray: none; stroke-width: 2.5; }
+  .body { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.35; }
+  .centre { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+  .prop { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; fill: rgba(255,255,255,0.12); stroke-dasharray: 5 4; }
+  .prop.accepted { stroke: #3fae5a; fill: rgba(63,174,90,0.25); stroke-dasharray: none; }
+  .prop.rejected { stroke: #c0504d; fill: none; }
+  .exc { fill: rgba(255,79,109,0.18); stroke: var(--exc); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .draft { fill: none; stroke: #fff; stroke-width: 2; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .hit .leaf, .hit .centre, .hit .body, .hit .exc, .hit .pt, .hit .prop { pointer-events: all; cursor: pointer; }
+  .hit .leaf { fill: rgba(255,255,255,0.001); }
+  .hide .leaf, .hide .prop { display: none; }
+  .key { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>잎자루·밑동 표시 (알로카시아)</h1>
+  <button id="connect">labels 폴더 연결</button>
+  <span id="conn" class="muted">연결 안 됨 — 저장되지 않습니다</span>
+  <span id="count"></span>
+  <label class="muted">보기 <select id="filter"><option value="all">전체</option><option value="todo">아직 안 한 것</option><option value="done">한 것</option></select></label>
+  <button id="download" title="폴더 연결이 안 될 때: 지금까지의 답을 JSON 하나로 내려받기">답 내려받기</button>
+  <span class="muted"><kbd>←</kbd><kbd>→</kbd> 이동 · <kbd>Enter</kbd> 열기 · 설명: docs/organ_labelling.md</span>
+</header>
+<div id="grid"></div>
+<div id="work">
+  <div id="stage"><svg id="svg" xmlns="http://www.w3.org/2000/svg"><image id="img"/><g id="ov"></g></svg></div>
+  <div id="side">
+    <div><b id="wid"></b> <span id="wmeta" class="muted"></span></div>
+    <h2>1. 그리기</h2>
+    <div class="row">
+      <button data-t="petiole"><kbd>P</kbd> 잎자루 선</button>
+      <button data-t="axial_unknown"><kbd>X</kbd> 종류 모름 축</button>
+    </div>
+    <div class="muted" style="margin-top:4px">선은 <b>밑동 쪽에서 잎 쪽으로</b> 찍습니다. 두 번 누르거나 <kbd>Enter</kbd>로 끝냅니다. 잎에 가려 끊긴 잎자루는 보이는 조각마다 따로 그립니다(이어 그리지 않음).</div>
+    <div class="row" style="margin-top:6px"><span>너비 <b id="width"></b> px</span><button id="wminus"><kbd>[</kbd> 가늘게</button><button id="wplus"><kbd>]</kbd> 굵게</button></div>
+    <div class="muted">너비는 그리는 선과 마지막 선에 적용됩니다. 잎자루가 띠 안에 꼭 들어가게.</div>
+    <h2>2. 점</h2>
+    <div class="row">
+      <button data-t="plant_base"><kbd>B</kbd> 밑동</button><button id="vis"><kbd>V</kbd> 밑동 보임/가림</button>
+      <button data-t="blade_base"><kbd>K</kbd> 잎몸 밑점</button><button data-t="blade_tip"><kbd>T</kbd> 잎 끝</button>
+    </div>
+    <div class="muted" style="margin-top:4px">잎몸 밑점·끝은 선택입니다. 하늘색 점선(잎 마스크 제안) 안에 찍으면 그 잎에 붙습니다.</div>
+    <h2>3. 영역·연결</h2>
+    <div class="row">
+      <button data-t="exclude"><kbd>E</kbd> 뺄 영역(철망·지지대)</button>
+      <button data-t="link"><kbd>L</kbd> 잎자루 → 잎 연결</button>
+      <button data-t="accept"><kbd>A</kbd> 제안 받기/버리기</button>
+      <button id="acceptrest"><kbd>Y</kbd> 남은 제안 모두 받기</button>
+      <button data-t="delete"><kbd>D</kbd> 지우기</button>
+    </div>
+    <h2>4. 가려진 잎자루 준비</h2>
+    <div class="row">
+      <button data-t="group"><kbd>G</kbd> 같은 잎자루 조각 묶기</button>
+      <button data-t="whole"><kbd>W</kbd> 끝까지 보임</button>
+    </div>
+    <div class="muted" style="margin-top:4px">묶기: 잎에 가려 끊긴 <b>한 잎자루의 조각들</b>을 밑동 쪽부터 차례로 누릅니다. 다른 잎자루는 G를 다시 눌러 새로 시작합니다. 끝까지 보임: 밑동부터 잎몸까지 <b>하나도 안 가린</b> 잎자루 선을 누릅니다(다시 누르면 취소).</div>
+    <div class="muted" style="margin-top:4px"><b>모델 선(흰 점선)</b>: A로 누르면 받음(주황) ↔ 버림(빨강 점선). Y는 남은 것을 모두 받습니다. 모델이 놓친 잎자루는 P로 직접 그립니다. 모든 흰 점선을 골라야 저장됩니다.</div>
+    <div class="muted" style="margin-top:4px">연결: 잎자루 선을 누른 뒤 그 잎자루가 받치는 잎(하늘색 점선)을 누릅니다. 제안(흰 점선)은 SAM이 선을 따라 만든 마스크입니다. 누를 때마다 받음(초록) ↔ 버림(빨강).</div>
+    <h2>저장</h2>
+    <div class="row"><button id="save"><kbd>Enter</kbd> 저장하고 다음</button><button id="none"><kbd>N</kbd> 잎자루 안 보임</button><button id="clear"><kbd>U</kbd> 답 지우기</button></div>
+    <div id="msg" class="muted"></div>
+    <div class="key" style="margin-top:12px">
+      <span style="color:var(--pet)">━</span><span>잎자루</span><span style="color:var(--axu)">━</span><span>종류 모름 축</span>
+      <span style="color:var(--base)">●</span><span>밑동(속이 빈 원 = 가림)</span><span style="color:var(--bb)">●</span><span>잎몸 밑점</span>
+      <span style="color:var(--bt)">●</span><span>잎 끝</span><span style="color:var(--exc)">▧</span><span>뺄 영역</span>
+    </div>
+    <div class="muted" style="margin-top:10px"><kbd>H</kbd> 제안 숨기기 · <kbd>Z</kbd> 크게 · <kbd>Backspace</kbd> 점 하나 취소 · <kbd>Esc</kbd> 그리기 취소 / 닫기 · <kbd>←</kbd><kbd>→</kbd> 저장 없이 이동</div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="proposals.js"></script>
+<script src="model.js"></script>
+<script>
+// Owner-only page (decision C39, phase G1). Per item: petiole lines with a width, a plant-base point, optional blade
+// base / tip points, exclusion regions, petiole -> blade links, and SAM line proposals to accept or reject.
+// G4 round 2: model.js may hold model line proposals per item; they start as lines of the draft (white, dashed) and
+// the owner accepts / rejects each (deleting = rejecting). Rejected ones are not saved as lines; model_review keeps every verdict.
+// It shows the image, the leaf-mask proposal outlines and the owner's own marks: no computed value.
+// Answers: one JSON per item in <labels>/alocasia_organs/human/.
+const D = window.ORGAN_DATA, ITEMS = D.items, P = window.ORGAN_PROPOSALS || {}, M = window.ORGAN_MODEL || {};
+const store = {};
+let dir = null, sel = 0, shown = [], cur = null, draft = null, tool = null, poly = [], zoom = false, hidden = false, width = 10, picked = null, grouping = null;
+const $ = id => document.getElementById(id);
+const say = (text, warn) => { $("msg").textContent = text; $("msg").className = warn ? "warn" : "muted"; };
+const keyOf = a => JSON.stringify([a.points, a.width_px]);   // the same string as organs.line_key in Python
+
+function take(a) {
+  if (!a || !a.item_id || !a.saved_at || a.task !== D.task) return;
+  const old = store[a.item_id];
+  if (!old || String(a.saved_at) >= String(old.saved_at)) store[a.item_id] = a;
+}
+// Browser-side copy of every answer, so closing the window before the folder is connected loses nothing
+// (round 3 was lost that way). Answers not yet in the folder are written there on connect.
+const BACKUP = "organ_answers:" + location.pathname, unwritten = new Set();
+const backup = () => { try { localStorage.setItem(BACKUP, JSON.stringify(Object.values(store))); } catch (e) {} };
+try { for (const a of JSON.parse(localStorage.getItem(BACKUP) || "[]")) { take(a); unwritten.add(a.item_id); } } catch (e) {}
+window.addEventListener("beforeunload", e => { if (unwritten.size) { e.preventDefault(); e.returnValue = ""; } });
+async function connect() {
+  const c = $("conn");
+  if (!window.showDirectoryPicker) { c.textContent = "이 브라우저는 폴더 저장을 못 합니다 (Chrome·Edge 사용) — '답 내려받기'를 쓰세요"; c.className = "warn"; return; }
+  const h = await window.showDirectoryPicker({mode: "readwrite"});
+  if (h.name !== "labels") { c.textContent = `'${h.name}' 폴더입니다. ${D.labels_root} 를 고르세요`; c.className = "warn"; return; }
+  dir = await (await h.getDirectoryHandle(D.task, {create: true})).getDirectoryHandle("human", {create: true});
+  for await (const [name, fh] of dir.entries()) {
+    if (fh.kind !== "file" || !name.endsWith(".json")) continue;
+    try { const doc = JSON.parse(await (await fh.getFile()).text()); for (const a of Array.isArray(doc) ? doc : [doc]) take(a); } catch (e) {}
+  }
+  for (const k of Object.keys(store)) if (store[k].cleared) delete store[k];
+  let wrote = 0;
+  for (const id of [...unwritten]) { if (store[id]) { await write(store[id]); wrote++; } unwritten.delete(id); }
+  backup();
+  c.textContent = `연결됨: ${D.human_dir} (읽은 답 ${Object.keys(store).length}개${wrote ? `, 이 창에만 있던 답 ${wrote}개를 폴더에 씀` : ""})`; c.className = "muted"; applyFilter();
+}
+async function write(a) {
+  if (!dir) return false;
+  const fh = await dir.getFileHandle(a.item_id + ".json", {create: true});
+  const w = await fh.createWritable(); await w.write(JSON.stringify(a, null, 1)); await w.close(); return true;
+}
+
+const done = it => !!store[it.item_id];
+function applyFilter() {
+  const f = $("filter").value, keep = ITEMS[shown[sel]];
+  shown = ITEMS.map((it, i) => [it, i]).filter(([it]) => f === "all" || (f === "todo") !== done(it)).map(([, i]) => i);
+  sel = Math.max(0, keep ? shown.indexOf(ITEMS.indexOf(keep)) : 0); render();
+}
+function render() {
+  const g = $("grid"); g.innerHTML = "";
+  shown.forEach((i, k) => {
+    const it = ITEMS[i], a = store[it.item_id];
+    const t = document.createElement("div"); t.className = "tile" + (k === sel ? " sel" : ""); t.id = "t" + k;
+    const badge = !a ? `<span class="muted">미정</span>` : a.status === "labelled" ? `<span class="badge">선 ${a.axial.length}</span>` : `<span class="badge none">안 보임</span>`;
+    t.innerHTML = `<img loading="lazy" src="${it.thumb}" alt="${it.item_id}"><div class="cap"><span>${it.item_id} · 장면 ${it.scene_group}</span>${badge}</div>`;
+    t.onclick = () => { sel = k; openWork(); };
+    g.appendChild(t);
+  });
+  if (!shown.length) g.innerHTML = `<div class="muted">이 보기에는 항목이 없습니다.</div>`;
+  $("count").innerHTML = `한 것 <b>${ITEMS.filter(done).length}</b> / ${ITEMS.length}`;
+  const s = $("t" + sel); if (s) s.scrollIntoView({block: "nearest"});
+}
+
+// ---- work view
+function openWork() {
+  cur = ITEMS[shown[sel]]; if (!cur) return;
+  const a = store[cur.item_id];
+  draft = a ? JSON.parse(JSON.stringify({axial: a.axial, plant_base: a.plant_base, blade_points: a.blade_points, exclude: a.exclude}))
+            : {axial: modelLines().map((m, i) => ({axial_id: "a" + (i + 1), organ: "petiole", points: m.points, width_px: m.width_px, blade_leaf_id: null, proposal: null,
+                                                   model: {name: M.proposal_name, id: m.model_id, sha256: m.sha256, verdict: null}})),
+               plant_base: null, blade_points: [], exclude: []};
+  tool = null; poly = []; picked = null; width = cur.default_width;
+  $("wid").textContent = cur.item_id;
+  $("wmeta").textContent = `${cur.kind === "canopy" ? "포기 조각" : "사진 전체"} · 장면 ${cur.scene_group} · ${sel + 1} / ${shown.length}`;
+  $("work").style.display = "grid";
+  say(a ? "저장된 답을 불러왔습니다." : "");
+  draw();
+}
+function closeWork() { $("work").style.display = "none"; cur = null; applyFilter(); }
+const pts = p => p.map(q => q.join(",")).join(" ");
+const nextId = () => "a" + (1 + Math.max(0, ...draft.axial.map(a => +a.axial_id.slice(1))));
+function proposalOf(a) { const p = (P[cur.item_id] || {})[`${a.axial_id}|${keyOf(a)}`]; return p || null; }
+function modelLines() { return ((M.items || {})[cur.item_id]) || []; }
+function draw() {
+  const W = cur.crop[2] - cur.crop[0], H = cur.crop[3] - cur.crop[1], svg = $("svg"), st = $("stage");
+  const fit = Math.min(st.clientWidth / W, st.clientHeight / H) * (zoom ? 2.5 : 1);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W * fit); svg.setAttribute("height", H * fit);
+  svg.setAttribute("class", (["link", "delete", "accept"].includes(tool) ? "hit " : "") + (hidden ? "hide" : ""));
+  svg.style.cursor = tool && !["link", "delete", "accept"].includes(tool) ? "crosshair" : "default";
+  const r = Math.max(W, H) / 120, img = $("img");
+  if (img.getAttribute("href") !== cur.image) { img.setAttribute("href", cur.image); img.setAttribute("width", W); img.setAttribute("height", H); }
+  const linked = new Set(draft.axial.map(a => a.blade_leaf_id).filter(Boolean));
+  let s = "";
+  for (const p of cur.parts) for (const q of p.polygons) s += `<polygon class="leaf${linked.has(p.leaf_id) ? " linked" : ""}" data-leaf="${p.leaf_id}" points="${pts(q)}"/>`;
+  draft.exclude.forEach((q, i) => { s += `<polygon class="exc" data-exc="${i}" points="${pts(q)}"/>`; });
+  draft.axial.forEach((a, i) => {
+    const prop = proposalOf(a);
+    if (prop && prop.polygons) {
+      const v = a.proposal && a.proposal.sha256 === prop.sha256 ? a.proposal.verdict : "";
+      for (const q of prop.polygons) s += `<polygon class="prop ${v}" data-prop="${i}" points="${pts(q)}"/>`;
+    }
+    const mv = a.model ? a.model.verdict : "accepted";
+    const col = mv === null ? "#ffffff" : mv === "rejected" ? "#c0504d" : a.organ === "petiole" ? "var(--pet)" : "var(--axu)";
+    const dash = picked === i ? "6 4" : mv === null ? "8 5" : mv === "rejected" ? "3 5" : "";
+    if (mv !== "rejected") s += `<polyline class="body" data-ax="${i}" stroke="${col}" stroke-width="${a.width_px}" points="${pts(a.points)}"/>`;
+    s += `<polyline class="centre" data-ax="${i}" stroke="${col}" points="${pts(a.points)}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+    const tag = (a.group_id ? ` ${a.group_id}·${a.group_order}` : "") + (a.whole_visible ? " ✓끝까지" : "");
+    s += `<text x="${a.points[0][0]}" y="${a.points[0][1] - r}" fill="${col}" font-size="${r * 2}">${a.axial_id}${tag}${a.blade_leaf_id ? " → " + a.blade_leaf_id.split("_").pop() : ""}</text>`;
+  });
+  if (draft.plant_base) { const b = draft.plant_base;
+    s += `<circle class="pt" data-base="1" cx="${b.xy[0]}" cy="${b.xy[1]}" r="${r}" fill="${b.visibility === "visible" ? "var(--base)" : "none"}" stroke="var(--base)" stroke-width="3" vector-effect="non-scaling-stroke"/>`; }
+  draft.blade_points.forEach((p, i) => { s += `<circle class="pt" data-bp="${i}" cx="${p.xy[0]}" cy="${p.xy[1]}" r="${r * 0.8}" fill="${p.kind === "blade_base" ? "var(--bb)" : "var(--bt)"}" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"/>`; });
+  if (poly.length) {
+    if (tool === "exclude") s += `<polyline class="draft" points="${pts(poly)}"/>`;
+    else s += `<polyline class="body" stroke="#fff" stroke-width="${width}" points="${pts(poly)}"/><polyline class="draft" points="${pts(poly)}"/>`;
+    s += poly.map(q => `<circle cx="${q[0]}" cy="${q[1]}" r="${r / 2}" fill="#fff"/>`).join("");
+  }
+  $("ov").innerHTML = s;
+  $("width").textContent = width;
+  document.querySelectorAll("#side [data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === tool));
+}
+function setTool(t) {
+  if (poly.length) return say("그리던 것을 먼저 끝내거나(Enter / 두 번 누르기) Esc로 취소하세요.", true);
+  tool = tool === t && t !== "group" ? null : t; picked = null; grouping = null;   // pressing G again starts a new petiole
+  say({petiole: "밑동 쪽에서 잎 쪽으로 점을 찍고 두 번 누르거나 Enter로 끝냅니다.", axial_unknown: "종류를 모르는 축(줄기·잎자루 구분 불가)을 같은 방법으로 그립니다.",
+       plant_base: "잎자루들이 흙에서 나오는 곳을 한 번 누르세요. 화분·흙에 가렸으면 가장 그럴듯한 곳에 찍고 V로 '가림'.",
+       blade_base: "잎몸이 잎자루와 만나는 점을 잎 안에 찍으세요.", blade_tip: "잎 끝을 찍으세요.",
+       exclude: "철망·지지대 둘레를 점으로 찍고 두 번 눌러 끝냅니다. 이 안의 선은 잎자루 후보에서 빠집니다.",
+       link: "잎자루 선을 누른 뒤, 그 잎자루가 받치는 잎(하늘색 점선)을 누르세요.", accept: "흰 점선(SAM 제안 또는 모델 선)을 눌러 받음/버림을 바꿉니다.",
+       delete: "지울 선·점·영역을 누르세요.",
+       group: "한 잎자루의 보이는 조각들을 밑동 쪽부터 차례로 누르세요. 다음 잎자루는 G를 다시 누릅니다.",
+       whole: "밑동부터 잎몸까지 하나도 안 가린 잎자루 선을 누르세요."}[tool] || "");
+  draw();
+}
+function at(e) {
+  const svg = $("svg"), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  return [Math.round(q.x), Math.round(q.y)];
+}
+function inside(pt, poly) {   // even-odd rule
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+const leafAt = pt => { const hit = cur.parts.filter(p => p.polygons.some(q => inside(pt, q))); return hit.length ? hit[hit.length - 1].leaf_id : null; };
+function finish() {
+  if (tool === "exclude") {
+    if (poly.length >= 3) draft.exclude.push(poly); else say("점이 3개보다 적어 버렸습니다.", true);
+  } else if (poly.length >= 2) {
+    draft.axial.push({axial_id: nextId(), organ: tool, points: poly, width_px: width, blade_leaf_id: null, proposal: null});
+    say(`${draft.axial[draft.axial.length - 1].axial_id}를 그렸습니다. [ ]로 너비를 고칠 수 있습니다.`);
+  } else say("점이 2개보다 적어 버렸습니다.", true);
+  poly = []; draw();
+}
+$("svg").addEventListener("click", e => {
+  if (!cur || !tool) return;
+  const d = e.target.dataset;
+  if (tool === "petiole" || tool === "axial_unknown" || tool === "exclude") { if (e.detail > 1) return finish(); poly.push(at(e)); }
+  else if (tool === "plant_base") { draft.plant_base = {xy: at(e), visibility: draft.plant_base ? draft.plant_base.visibility : "visible"}; }
+  else if (tool === "blade_base" || tool === "blade_tip") { const xy = at(e); draft.blade_points = draft.blade_points.filter(p => !(p.kind === tool && p.leaf_id && p.leaf_id === leafAt(xy)));
+    draft.blade_points.push({kind: tool, xy, leaf_id: leafAt(xy)}); if (!leafAt(xy)) say("잎 마스크 밖에 찍혀 어느 잎인지 모릅니다(저장은 됩니다).", true); }
+  else if (tool === "link") {
+    if (d.ax !== undefined) { picked = +d.ax; say(`${draft.axial[picked].axial_id}: 이제 받치는 잎을 누르세요.`); }
+    else if (picked !== null && d.leaf) { draft.axial[picked].blade_leaf_id = d.leaf; say(`${draft.axial[picked].axial_id} → ${d.leaf}`); picked = null; }
+  } else if (tool === "accept" && d.ax !== undefined && draft.axial[+d.ax].model) {
+    const m = draft.axial[+d.ax].model; m.verdict = m.verdict === "accepted" ? "rejected" : "accepted";
+  } else if (tool === "accept" && (d.prop !== undefined || (d.ax !== undefined && proposalOf(draft.axial[+d.ax])))) {
+    // the owner's line is drawn on top of its proposal, so a click on the line toggles that line's proposal too
+    const a = draft.axial[+(d.prop !== undefined ? d.prop : d.ax)], prop = proposalOf(a), v = a.proposal && a.proposal.sha256 === prop.sha256 ? a.proposal.verdict : null;
+    a.proposal = {name: "sam_line", file: prop.file, sha256: prop.sha256, verdict: v === "accepted" ? "rejected" : "accepted"};
+  } else if (tool === "group" && d.ax !== undefined) {
+    const a = draft.axial[+d.ax];
+    if (!grouping) {
+      const used = draft.axial.map(x => x.group_id).filter(Boolean).map(g => +g.slice(1));
+      grouping = {id: "g" + (1 + Math.max(0, ...used)), n: 0};
+    }
+    if (a.group_id !== grouping.id) { a.group_id = grouping.id; a.group_order = ++grouping.n; a.whole_visible = false; }
+    say(`${grouping.id}: 조각 ${grouping.n}개. 다음 조각을 누르거나, 다른 잎자루는 G를 다시 누르세요.`);
+  } else if (tool === "whole" && d.ax !== undefined) {
+    const a = draft.axial[+d.ax];
+    a.whole_visible = !a.whole_visible;
+    if (a.whole_visible) { a.group_id = null; a.group_order = null; }
+  } else if (tool === "delete") {
+    if (d.ax !== undefined) draft.axial.splice(+d.ax, 1);
+    else if (d.bp !== undefined) draft.blade_points.splice(+d.bp, 1);
+    else if (d.exc !== undefined) draft.exclude.splice(+d.exc, 1);
+    else if (d.base) draft.plant_base = null;
+  }
+  draw();
+});
+function setWidth(dw) {
+  width = Math.max(2, width + dw);
+  const last = draft.axial[draft.axial.length - 1];
+  if (!poly.length && last) { last.width_px = width; last.proposal = null; }
+  draw();
+}
+
+function acceptRest() {
+  // marks every proposal of this item the owner has not judged yet as accepted; judged ones keep their verdict
+  if (!cur) return;
+  let n = 0;
+  for (const a of draft.axial) {
+    const prop = proposalOf(a);
+    if (prop && !(a.proposal && a.proposal.sha256 === prop.sha256)) { a.proposal = {name: "sam_line", file: prop.file, sha256: prop.sha256, verdict: "accepted"}; n++; }
+    if (a.model && a.model.verdict === null) { a.model.verdict = "accepted"; n++; }
+  }
+  say(`제안 ${n}개를 받음으로 했습니다. 틀린 것은 A를 누르고 눌러 버림(빨강)으로 바꾸세요.`); draw();
+}
+$("acceptrest").onclick = acceptRest;
+
+async function save(status) {
+  if (!cur) return;
+  if (poly.length) return say("그리던 것을 먼저 끝내거나 Esc로 취소하세요.", true);
+  if (status === "labelled" && !draft.axial.length && !draft.plant_base) return say("선이나 밑동이 없습니다. 잎자루가 안 보이면 N을 누르세요.", true);
+  const undecided = draft.axial.filter(a => a.model && a.model.verdict === null).length;
+  if (status === "labelled" && undecided) return say(`아직 고르지 않은 모델 선(흰 점선)이 ${undecided}개 있습니다. A로 하나씩 고르거나 Y로 남은 것을 모두 받으세요.`, true);
+  const pending = draft.axial.filter(a => proposalOf(a) && !(a.proposal && a.proposal.sha256 === proposalOf(a).sha256));
+  const kept = draft.axial.filter(a => !(a.model && a.model.verdict === "rejected"));
+  const a = {schema: "alocasia-organs-human-1", task: D.task, item_id: cur.item_id, photo_id: cur.photo_id, canopy_id: cur.canopy_id, crop: cur.crop,
+             coordinates: "item pixels; photo x = crop[0] + x, photo y = crop[1] + y", status,
+             axial: status === "labelled" ? kept : [], plant_base: status === "labelled" ? draft.plant_base : null,
+             blade_points: status === "labelled" ? draft.blade_points : [], exclude: draft.exclude,
+             instructions: "lines drawn from the plant-base end toward the blade; hidden parts not drawn", saved_at: new Date().toISOString()};
+  if (modelLines().length) {
+    // every model line of the item gets a verdict: accepted only if it is still a line of the saved answer
+    // (rejected with A, deleted with D, or the item saved as "no petiole visible" = rejected)
+    const verdicts = {};
+    for (const m of modelLines()) verdicts[m.model_id] = a.axial.some(x => x.model && x.model.id === m.model_id) ? "accepted" : "rejected";
+    a.model_review = {proposal_name: M.proposal_name, verdicts, owner_drawn: a.axial.filter(x => !x.model).length};
+  }
+  store[cur.item_id] = a;
+  const ok = await write(a);
+  if (ok) unwritten.delete(a.item_id); else unwritten.add(a.item_id);
+  backup();
+  if (sel < shown.length - 1) { sel++; openWork(); } else draw();
+  say((ok ? "저장했습니다." : "연결 안 됨 — 답은 이 창에만 있습니다. labels 폴더를 연결하거나 '답 내려받기'를 쓰세요.") +
+      (pending.length ? ` (아직 받기/버리기를 안 고른 제안 ${pending.length}개)` : ""), !ok);
+}
+async function clearCurrent() {
+  if (!cur) return;
+  delete store[cur.item_id]; unwritten.delete(cur.item_id); backup();
+  await write({schema: "alocasia-organs-human-1", task: D.task, item_id: cur.item_id, photo_id: cur.photo_id, cleared: true, saved_at: new Date().toISOString()});
+  openWork(); say("이 항목의 답을 지웠습니다.");
+}
+function step(dd) { const n = sel + dd; if (n < 0 || n >= shown.length) return; sel = n; cur ? openWork() : render(); }
+
+document.querySelectorAll("#side [data-t]").forEach(b => { b.onclick = () => setTool(b.dataset.t); });
+$("vis").onclick = () => { if (draft.plant_base) { draft.plant_base.visibility = draft.plant_base.visibility === "visible" ? "hidden_by_pot_or_soil" : "visible"; draw(); } };
+$("wminus").onclick = () => setWidth(-D.width_step); $("wplus").onclick = () => setWidth(D.width_step);
+$("save").onclick = () => save("labelled"); $("none").onclick = () => save("no_petiole_visible"); $("clear").onclick = clearCurrent;
+$("connect").onclick = connect; $("filter").onchange = applyFilter;
+$("download").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.values(store), null, 1)], {type: "application/json"})); a.download = "alocasia_organs_answers.json"; a.click();
+};
+const TOOLKEY = {P: "petiole", X: "axial_unknown", B: "plant_base", K: "blade_base", T: "blade_tip", E: "exclude", L: "link", A: "accept", D: "delete", G: "group", W: "whole"};
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toUpperCase();
+  if (!cur) {
+    if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1); else if (e.key === "Enter") openWork(); else return;
+  } else if (e.key === "Escape") { if (poly.length || tool) { poly = []; tool = null; picked = null; say(""); draw(); } else closeWork(); }
+  else if (e.key === "Backspace" && poly.length) { poly.pop(); draw(); }
+  else if (e.key === "Enter") { if (poly.length) finish(); else save("labelled"); }
+  else if (e.key === "[") setWidth(-D.width_step); else if (e.key === "]") setWidth(D.width_step);
+  else if (TOOLKEY[k]) setTool(TOOLKEY[k]);
+  else if (k === "V") $("vis").onclick();
+  else if (k === "Y") acceptRest();
+  else if (k === "N") save("no_petiole_visible");
+  else if (k === "H") { hidden = !hidden; draw(); }
+  else if (k === "Z") { zoom = !zoom; draw(); }
+  else if (k === "U") clearCurrent();
+  else if (e.key === "ArrowRight") step(1); else if (e.key === "ArrowLeft") step(-1);
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("resize", () => { if (cur) draw(); });
+applyFilter();
+</script>
+</body>
+</html>

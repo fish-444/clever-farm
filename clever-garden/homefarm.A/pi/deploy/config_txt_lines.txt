@@ -1,0 +1,9 @@
+# Lines for /boot/firmware/config.txt (the only copy; docs/pi_setup_hw.md and DEPLOY.md point here).
+# Add them at the end of the file, below [all], then reboot.
+# audio=off: analog audio shares the PWM block with GPIO18/19 (servos).
+# i2c_arm_baudrate=10000: starting value for the long I2C cable through the cable chain (_validated: false).
+dtparam=i2c_arm=on
+dtparam=i2c_arm_baudrate=10000
+dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=23,i2c_gpio_scl=24
+dtoverlay=pwm-2chan,pin=18,func=2,pin2=19,func2=2
+dtparam=audio=off

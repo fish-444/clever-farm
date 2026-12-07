@@ -1,0 +1,157 @@
+{
+  "_note": "Plant mask + relative colour state (CLI_PROMPT_HOMEFARM_C_PLANT_MASK_RELATIVE_COLOUR_STATE_2026-11-26, decision C37). Phase S1 values only; the S2 feature parameters are added to this file before S2 computes anything. Paths are relative to the repo root.",
+  "run_id": "261126_plant_state",
+  "sources": {
+    "photos_json": "runs/261123_foliage_leafseg_auto_draft/photos.json",
+    "canopy_boxes_json": "data/labels/foliage_canopy_boxes/auto/261123_foliage_leafseg_auto_draft/canopy_boxes_v2.json",
+    "crops_dir": "data/crops/foliage_canopy_v1",
+    "leaf_masks_dir": "data/proposals/foliage_box_v1/leaf_instances_v2",
+    "canopy_group_answers": "data/labels/foliage_canopy_group/human",
+    "_note": "All read-only. Canopies = the merged v2 canopy boxes that the 1,016 crops were cut from. Leaf masks = the v2 proposals (SAM 2.1 base+ public, untuned, prompted with leaf_box_detector_v14 v1 boxes; each leaf already cleaned one instance at a time with thresholds.leaf_colour.mask of config.json: opening 0.02 / closing 0.04 x equivalent diameter, holes filled)."
+  },
+  "plant_mask": {
+    "proposal_name": "plant_mask_leafunion_v1",
+    "out_dir": "data/proposals/plant_mask_leafunion_v1",
+    "ownership": "leaf box centre inside the canopy box; several canopies -> the one covering most of the leaf box (foliage_draft.leaf_instances.owner_canopy)",
+    "cleanup_on_union": "none",
+    "petiole": "excluded",
+    "_note": "Owner decision 2026-11-26 (S0 answer 1, 3): the plant mask proposal is the union of the v2 leaf masks owned by the canopy. Shape only, no colour rule. No opening / closing on the union (closing a merged mask would join touching leaves; each leaf was cleaned on its own). Petioles are not part of the mask. Leaves the detector missed are missing from the proposal."
+  },
+  "sample": {
+    "seed": 20261126,
+    "random_n": 64,
+    "random_per_group": 32,
+    "owner_pick_max": 32,
+    "max_canopies_per_photo": 2,
+    "groups": ["variegated", "non_variegated"],
+    "strata": "group x capture date (EXIF date of the photo; photos without one form the stratum 'none')",
+    "allocation": "per group: one canopy per non-empty date stratum first, the rest in proportion to the stratum size (largest remainder); a stratum that runs out hands its places to the largest strata",
+    "_note": "Owner decision 2026-11-26 (S0 answer 2): 96 canopies = 64 random + up to 32 picked by the owner by eye (picked_by_owner). 96 gives a half-width of about +-10 points for a share near 0.5 (docs/split_proposal.md section 2). Eligible = owner group variegated / non_variegated and at least one owned leaf mask. Nothing in the selection reads a colour value."
+  },
+  "features": {
+    "status": "proposed",
+    "out_csv": "data/features/plant_state.csv",
+    "check_dir": "runs/261126_plant_state/check_images",
+    "percentiles": [5, 25, 50, 75, 95],
+    "histogram": {"bins": 24, "range": [-60, 60]},
+    "offcolour_k": [5, 10, 15, 20],
+    "direction": {"min_delta": 5.0, "yellow_max_abs_da": 10.0, "dark_max_dL": -20.0},
+    "edge_band_share": 0.15,
+    "component_min_px": 25,
+    "check_image": {"k": 10, "max_side_px": 1200, "alpha": 0.65, "outline_colour": [255, 255, 255], "pattern_colour": [255, 0, 200],
+                    "colours": {"brown": [255, 60, 40], "yellow": [255, 230, 0], "pale": [0, 220, 255], "dark": [150, 80, 255], "none": [255, 0, 200]}},
+    "_note": "Phase S2 (prompt section 4), declared 2026-11-27 before any feature was computed. Engineering values without a source (status proposed); none is tuned on results and S3 chooses among offcolour_k inside training folds only. Pixel rules and the variegation split are thresholds.leaf_colour.pixels / .variegation of config/config.json, unchanged. offcolour_k: dE2000 to the plant's own reference (median Lab of its measured pixels in the same photo). direction: toward_yellow db >= min_delta and |da| <= yellow_max_abs_da; toward_brown da >= min_delta and dL <= -min_delta; toward_pale dL >= min_delta and dC <= -min_delta; toward_dark dL <= dark_max_dL; a pixel may match several or none. edge_band_share x the plant's equivalent radius = width of the outer band. Components smaller than component_min_px are not counted. check_image.k is for the picture only."
+  },
+  "features_leaf": {
+    "status": "proposed",
+    "unit": "leaf",
+    "overlap": "smaller_leaf",
+    "leaf_min_measured_px": 200,
+    "out_csv": "data/features/plant_state_leafunit.csv",
+    "out_leaf_csv": "data/features/plant_state_leaves.csv",
+    "check_dir": "runs/261126_plant_state/check_images_leaf",
+    "report": "runs/261126_plant_state/S2_report_leaf.html",
+    "percentiles": [5, 25, 50, 75, 95],
+    "histogram": {"bins": 24, "range": [-60, 60]},
+    "offcolour_k": [5, 10, 15, 20],
+    "direction": {"min_delta": 5.0, "yellow_max_abs_da": 10.0, "dark_max_dL": -20.0},
+    "edge_band_share": 0.15,
+    "component_min_px": 25,
+    "check_image": {"k": 10, "max_side_px": 1200, "alpha": 0.65, "outline_colour": [255, 255, 255], "pattern_colour": [255, 0, 200],
+                    "colours": {"brown": [255, 60, 40], "yellow": [255, 230, 0], "pale": [0, 220, 255], "dark": [150, 80, 255], "none": [255, 0, 200]}},
+    "_note": "Owner decision 2026-11-27 after the plant-unit result (runs/261126_plant_state/RANDOM64_S2.md): measure leaf by leaf, then put together per plant. Declared before any leaf-unit value was computed. The k list, direction rules, band share, component floor, bins and picture settings are the SAME numbers as `features` (nothing was changed after seeing the first result); what changes is the unit: reference, variegation split and edge band per leaf. New: overlap = a pixel in several leaf masks goes to the leaf with the smaller mask area (assumed); leaf_min_measured_px = a leaf with fewer measured pixels is not measured (engineering value, no source). The plant row also carries the between-leaf part (leaf references against their median)."
+  },
+  "features_extra": {
+    "status": "proposed",
+    "unit": "leaf",
+    "min_px": 200,
+    "out_csv": "data/features/plant_state_extra.csv",
+    "out_leaf_csv": "data/features/plant_state_leaves_extra.csv",
+    "vari_min_denominator": 0.05,
+    "fragment_min_px": 25,
+    "colour_columns": ["R", "G", "B", "r", "g", "b", "exg", "gli", "vari", "hue_deg", "sat", "val", "L", "a", "b_lab", "chroma"],
+    "std_columns": ["exg", "val", "L", "a", "b_lab"],
+    "spread_columns": ["exg", "val", "sat", "L", "a", "b_lab"],
+    "_note": "Owner asked (2026-11-27) what can be scored from the leaf masks (brightness, RGB, ...); this is the part that does not go through the variegation split: colour values over ALL usable pixels of each leaf (no pattern removed, so the lamina and the pale parts of a variegated leaf count), plus shape values of the mask itself. R,G,B = sRGB 0-255; r,g,b = channel / (R+G+B) per pixel; exg = 2g-r-b; gli = (2G-R-B)/(2G+R+B); vari = (G-R)/(G+R-B), left out where |G+R-B| < vari_min_denominator (0-1 scale); hue_deg/sat/val = OpenCV HSV (hue x2, sat and val / 255); L, a, b_lab, chroma = CIE L*a*b* of the same pixels. Every value is the median over a leaf's usable pixels; std_columns also get the standard deviation; the plant row pools the usable pixels of its leaves and adds spread_* = max - min of the leaf medians. Shape per leaf (mask pixels the leaf owns): area, solidity = area / convex hull area, circularity = 4 pi area / perimeter^2 of the largest outline, aspect = long / short side of the minimum-area rectangle, fragments = outlines of at least fragment_min_px, touches_crop_border. A leaf with fewer than min_px usable pixels (colour) or mask pixels (shape) is not measured. Shape caveats: a leaf hidden by another leaf has a cut outline; a leaf on the crop border is cut by the crop; overlapping pixels belong to the smaller leaf. No number was tuned on results."
+  },
+  "page": {
+    "dir": "data/labels/plant_state/page",
+    "mask_human_dir": "data/labels/plant_mask/human",
+    "state_human_dir": "data/labels/plant_state/human",
+    "states": ["brown_dry", "yellow", "pale", "dark_spots", "leaf_curl", "none", "unknown"],
+    "report": "runs/261126_plant_state/S2_report.html",
+    "_note": "leaf_curl added by the owner on 2026-11-27, before any answer was saved (C37 addendum); it is a shape state, not a colour state. One page, two answers per canopy. The page shows the crop and the proposal outline only: no colour value, heatmap or score."
+  },
+  "leaf_deviation": {
+    "_note": "Leaf self-deviation v2.1 (decision C40, extra 2). Same method as runs/261202_leaf_deviation_v2 except: brown also needs the hue angle to move toward red by T_h_red_deg; a pixel that is only darker (corrected dL < 0, hue not moved toward red) is shade_or_dark, counted as normal in the abnormal area and reported on its own. Every threshold is an engineering value without a source (status proposed). Pixel rules: config/config.json thresholds.leaf_colour.pixels with the glare rule off. Reference = median Lab of the leaf's measured pixels, no variegation split. Shading = robust 2nd-order L* surface, used only for brightness rules; a*, b* unchanged.",
+    "version": "v2.1",
+    "status": "proposed",
+    "shading": {
+      "degree": 2,
+      "iterations": 10,
+      "huber_k": 1.345,
+      "max_sample_px": 200000,
+      "seed": 0
+    },
+    "thresholds": {
+      "T_L": {
+        "value": 10.0,
+        "status": "proposed",
+        "use": "pattern_or_sheen: corrected dL >= T_L and dC <= 0; shade_or_dark: corrected dL <= -T_L"
+      },
+      "T_a": {
+        "value": 8.0,
+        "status": "proposed",
+        "use": "brown: da >= T_a"
+      },
+      "T_b": {
+        "value": 8.0,
+        "status": "proposed",
+        "use": "yellow: db >= T_b; pale: |db| < T_b"
+      },
+      "T_h_yellow_deg": {
+        "value": 3.0,
+        "status": "proposed",
+        "use": "yellow: hue moves toward yellow_hue_deg by at least this"
+      },
+      "T_c": {
+        "value": 8.0,
+        "status": "proposed",
+        "use": "pale: dC <= -T_c"
+      },
+      "T_h_red_deg": {
+        "value": 15.0,
+        "status": "proposed",
+        "use": "brown: hue moves toward red_hue_deg by at least this (new in v2.1)"
+      }
+    },
+    "yellow_hue_deg": 90.0,
+    "red_hue_deg": 40.0,
+    "class_order": [
+      "pattern_or_sheen",
+      "brown",
+      "yellow",
+      "shade_or_dark",
+      "pale",
+      "normal"
+    ],
+    "bins": 10,
+    "edge_range": [
+      0.0,
+      0.2
+    ],
+    "centre_range": [
+      0.5,
+      1.0
+    ],
+    "tip_end_share": 0.15,
+    "blob_min_px": 100,
+    "work_max_side_px": null,
+    "overlap": "higher_detector_confidence_keeps",
+    "mask_min_solidity": {
+      "value": 0.43,
+      "status": "owner_chosen_2026-12-04",
+      "_note": "C45: a leaf mask with solidity (area / convex hull) below this is not measured (still counted). 0.43 = 1st percentile of the owner's v14 leaf masks; runs/261204_leaf_overlap_depth/mask_shape_survey.json"
+    }
+  }
+}

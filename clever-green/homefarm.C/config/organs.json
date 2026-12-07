@@ -1,0 +1,193 @@
+{
+  "_note": "Single-image organ / skeleton / attachment / depth workflow (CLI_PROMPT_HOMEFARM_C_SINGLE_IMAGE_ORGAN_SKELETON_ATTACHMENT_DEPTH_ALOCASIA_2026-11-29, decision C39). Phase G1 values; G2 / G3 add their blocks before they compute anything. Every number here is an engineering value WITHOUT a source (status proposed) unless its note says otherwise; none is tuned on scores. Coordinates in every output: x, y pixels of the orientation-applied original photo. Paths are relative to the repo root unless absolute.",
+  "run_id": "261129_organ_g1",
+  "status": "proposed",
+  "image_source": "srgb",
+  "_image_source_note": "C39 answer / C38: the default image source is the uncorrected sRGB image. G1 reads the canopy crop PNGs (original pixels, sRGB, orientation applied, no resize) and, for photos without canopy boxes, the whole photo converted with preprocess.to_srgb.",
+  "sources": {
+    "manifest_csv": "data/sorted/manifest.csv",
+    "photo_views_csv": "runs/261129_organ_g0/photo_views.csv",
+    "canopy_boxes_json": "data/labels/foliage_canopy_boxes/auto/261123_foliage_leafseg_auto_draft/canopy_boxes_v2.json",
+    "crops_dir": "data/crops/foliage_canopy_v1",
+    "leaf_masks_dir": "data/proposals/foliage_box_v1/leaf_instances_v2",
+    "_note": "All read-only. Leaf blades = the v2 leaf-mask proposals (public untuned SAM 2.1 base+ inside leaf_box_detector_v14 boxes) owned by the canopy; no new blade model (prompt 4.1)."
+  },
+  "schema": {
+    "axial_organs": ["petiole", "axial_unknown"],
+    "points": ["plant_base", "blade_base", "blade_tip"],
+    "plant_base_visibility": ["visible", "hidden_by_pot_or_soil"],
+    "regions": ["exclude"],
+    "_note": "C39 answers 4 and 7: plant_base is a clicked point with a visibility flag, not a mask class. `exclude` = wire grid or support stick drawn by the owner; skeleton lines inside it are not petiole candidates. pot / background are not drawn in G1 (no path runs through them because paths only follow the owner's lines and accepted proposals). Full schema proposal: runs/261129_organ_g0/organ_schema_proposal.json."
+  },
+  "sample": {
+    "rule": "one representative photo per scene group = the first file_id of the group; every canopy of that photo (canopy boxes v2) is one item; a photo with no canopy box is one whole-photo item",
+    "scene_groups": [
+      ["ph0009", "ph0010", "ph0011", "ph0012"], ["ph0013", "ph0014", "ph0015"], ["ph0026"], ["ph0049"], ["ph0051"],
+      ["ph0062", "ph0063", "ph0064", "ph0065"], ["ph0068"], ["ph0071"], ["ph0104"], ["ph0107"], ["ph0109"], ["ph0110", "ph0111"],
+      ["ph0113", "ph0114"], ["ph0116"], ["ph0134"], ["ph0166"], ["ph0192", "ph0193", "ph0194"], ["ph0225"], ["ph0244"],
+      ["ph0288", "ph0290", "ph0291"], ["ph0292"], ["ph0293", "ph0294", "ph0295", "ph0296", "ph0297"], ["ph0303"], ["ph0304", "ph0305"],
+      ["ph0307", "ph0308", "ph0309"], ["al0010", "al0011", "al0012", "al0013"]
+    ],
+    "_note": "C39 answer 3: the about 26 representative scenes first; the rest of the 50 petiole_clear photos and new photos later. Scene groups were set by eye in G0 (bursts and the same plant from the same place); they are not plant ids (no plant_id exists for these photos)."
+  },
+  "page": {
+    "dir": "C:/homefarm_data/homefarm_c_work/organ_page",
+    "human_dir": "data/labels/alocasia_organs/human",
+    "labels_root": "data/labels",
+    "default_width_share": 0.01,
+    "width_step_px": 2,
+    "whole_photo_jpeg_quality": 92,
+    "thumb_long_side_px": 400,
+    "_note": "The page is rebuildable and lives outside OneDrive (C38 rule: large rebuildable files outside OneDrive); the owner's answers are written by the page into human_dir only. default_width_share x the item's long side = the starting line width (px); the owner changes it per line. The page shows the image, the leaf-mask proposal outlines and the owner's own marks; no computed value."
+  },
+  "sam": {
+    "proposal_name": "alocasia_organs_sam_v1",
+    "out_dir": "data/proposals/alocasia_organs_sam_v1",
+    "points_per_line": 5,
+    "use_box": true,
+    "box_pad_widths": 1.5,
+    "_note": "Public untuned SAM 2.1 base+ (config.json providers.sam, Apache-2.0), prompted with points_per_line positive points evenly spaced along the owner's line, plus the line's box padded by box_pad_widths x its width. A proposal is never a result: the owner accepts or rejects it on the page. One file per line and line version; nothing is overwritten."
+  },
+  "skeleton": {
+    "method": "zhang",
+    "medial_axis_compare": true,
+    "prune": {"spur_ratio": 1.0, "support_min_px": 6},
+    "_note": "Each axial mask is skeletonised on its own (skimage skeletonize, method zhang); medial_axis gives the image-plane width. Graph: skan 0.13.1 paths; neighbouring junction pixels merged into one region (8-connectivity). Pruning: a junction-endpoint branch is pruned only if protrusion = length - junction radius < spur_ratio x junction radius AND no owner point is within max(junction radius, support_min_px) of its end; raw and pruned graphs are both kept with the reason. Skeleton pixels inside an owner `exclude` region are removed and counted."
+  },
+  "occlusion": {
+    "run_id": "261129_organ_occlusion_v1",
+    "methods": ["straight", "hermite"],
+    "gap_centre_shares": [0.35, 0.5, 0.65],
+    "gap_length_shares": [0.15, 0.3, 0.45],
+    "min_piece_share": 0.1,
+    "min_line_length_widths": 4,
+    "tangent_window_widths": 2,
+    "tangent_window_min_px": 20,
+    "_note": "Owner request 2026-11-29 (C39 addendum): prepare predicting petiole stretches hidden behind leaves. Truth = a stretch cut out of a petiole line the owner marked whole_visible (page tool W); methods see only the two pieces. gap_* = centre and length of the cut as shares of the line's arc length; a cut that leaves a piece shorter than min_piece_share is not made; lines shorter than min_line_length_widths x their width are not used. Piece end direction = the last max(tangent_window_widths x width, tangent_window_min_px) px. All values assumed, declared before any case; not tuned on the scores. Not part of the G1 params_sha256 (own CONTRACT in runs/<run_id>/)."
+  },
+  "depth": {
+    "run_id": "261129_organ_depth_v1",
+    "photos": {"source_csv": "runs/261129_organ_g0/photo_views.csv", "column": "petiole_clear", "value": "1"},
+    "model": {"backend": "depth_anything_v2_hf", "id": "depth-anything/Depth-Anything-V2-Small-hf", "revision": "5426e4f0f36572d16453bbda7a8389317b1bef99",
+              "licence": "Apache-2.0", "output": "relative_inverse_depth", "nearer": "larger"},
+    "image_source": "srgb",
+    "compare_corrected": "photos that already have a corrected_rf_v2 image only",
+    "threads": 4,
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_depth_v1",
+    "consistency": "horizontal_flip",
+    "sampling": {"step_px": 1, "profile_parts": 3, "exclude_inside_leaf_masks": true, "exclude_inside_other_axial": true, "exclude_inside_owner_exclude": true},
+    "_note": "C39 answers 2 and 8: Depth Anything V2 Small only (Apache-2.0), the 50 petiole_clear photos, on the PC one photo at a time. The whole photo (orientation applied, sRGB) goes in; the HF processor resizes it (keep aspect, short side 518, multiple of 14, bicubic, no pad) and the native float output at that size is saved unchanged; photo x = (u + 0.5) * W / w - 0.5, y the same with H / h (two scales: rounding to 14 changes the aspect slightly). Relative inverse depth: larger = nearer, no unit, not comparable between photos. Sampling is on the owner's G1 lines (visible pieces only) by bilinear interpolation of the native map; a line point inside a leaf-mask proposal, another axial band or an owner exclude region is not used (the visible pixel there may belong to the other organ). Nothing is eroded. Consistency = agreement of the flipped-back flip inference after a least-squares scale + shift, a consistency score, not an uncertainty. corrected: C38 v2 answer (no new corrected files), so only the photos already corrected are compared. Every value is proposal:depth_anything_v2_small, model_estimate_unvalidated. Not part of the G1 params_sha256 (own CONTRACT in runs/<run_id>/)."
+  },
+  "attach": {
+    "run_id": "261129_organ_g3",
+    "line_source": "owner_lines",
+    "tangent_window_widths": 2,
+    "tangent_window_min_px": 20,
+    "blade": {"touch_widths": 1.0, "max_gap_widths": 6.0, "distance_scale_widths": 2.0, "keypoint_support_widths": 2.0},
+    "base": {"touch_widths": 1.5, "max_gap_widths": 12.0, "max_gap_line_share": 0.5},
+    "continuation": {"max_gap_widths": 15.0, "max_angle_deg": 60, "max_width_ratio": 2.0, "distance_scale_widths": 5.0},
+    "tie_share": 0.8,
+    "front_back": {"min_overlap_px": 20, "ring_widths": 3.0, "ring_min_px": 12},
+    "lean_positions": [0, 0.5, 1],
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_g3",
+    "check": {"dir": "C:/homefarm_data/homefarm_c_work/organ_check", "human_dir": "data/labels/alocasia_organs_check/human", "labels_root": "data/labels"},
+    "_note": "C39 G3, owner 2026-11-29: G3 uses the owner's drawn lines (not the accepted SAM skeletons, which are branchy). Evidence per candidate, kept as components: distance (exp(-gap / (distance_scale_widths x width))), tangent ((1 + cos angle) / 2 between the piece's end direction and the direction to the candidate), owner keypoint support (only when an owner blade-base point lies within keypoint_support_widths x width of the end: 1 for that point's leaf, 0 for the other candidates), depth difference over the photo's p5-p95 spread (recorded; weight 0 in the score until owner front-back answers validate it). Evidence score = mean of the weighted components: heuristic, not a probability. Status: visible_evidence = the end touches the candidate (gap <= touch_widths x width); inferred = a gap is bridged by a hypothesis path (never drawn into a mask); unresolved = no candidate within the max gap, or the second candidate scores >= tie_share x the best. Base gap limit = max(max_gap_widths x width, max_gap_line_share x line length). A piece-to-piece continuation is a hidden-stretch hypothesis (hermite path, occlusion.py), allowed only within max gap, max angle and width ratio. No organ-probability map exists (no trained model), so the minimum-cost path of prompt 6.1 is not available yet (G4). Front-back: every pair of organ masks overlapping >= min_overlap_px; depth medians in the overlap and in each organ's ring around it (ring = max(ring_widths x width, ring_min_px)); reported as values with status unresolved (no validated threshold). Connectivity and occlusion order are separate records. All values engineering assumptions declared before any result; not tuned on scores. Own CONTRACT in runs/<run_id>/."
+  },
+  "front_back_rule": {
+    "min_depth_diff_share": 0.2,
+    "status_when_met": "inferred",
+    "status_otherwise": "unresolved",
+    "_note": "Owner 2026-11-30: 'the 20 % rule'. Two organs or plants: if their neighbouring relative-depth medians differ by >= min_depth_diff_share of the photo's p5-p95 depth spread, the larger value is reported in front with status inferred; otherwise unresolved. Chosen by the owner after seeing the G3 check answers (>= 0.2: 37 of 40 agreed; < 0.05: 10 of 17), so those 76 answers do not validate it: the check is on new photos. Not applied to runs/261129_organ_g3 (its contract has no threshold)."
+  },
+  "g4": {
+    "run_id": "261130_organ_g4",
+    "photos_dataset": {"id": "dolgfish/hfc-fd-photos-261123", "photos_json": "runs/261123_foliage_leafseg_auto_draft/kaggle/ds_photos/images/photos.json"},
+    "labels_dataset": {"id": "dolgfish/hfc-organs-g4-261130", "title": "hfc-organs-g4-261130", "private": true},
+    "work_long_side_px": 2048,
+    "jpeg_quality": 95,
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_g4",
+    "unit": "photo",
+    "classes": ["axial"],
+    "folds": 5,
+    "fold_seed": 261130,
+    "train": {"encoder": "torchvision resnet34, ImageNet weights (BSD-3-Clause)", "decoder": "U-Net (own code)", "tile_px": 512, "batch": 8,
+              "steps": 2500, "optimizer": "AdamW", "lr": 0.0003, "weight_decay": 0.0001, "schedule": "cosine, 100 warm-up steps", "amp": "fp16",
+              "positive_tile_share": 0.5, "scale_jitter": [0.75, 1.25], "hflip": true, "colour_jitter": 0.15, "seed": 0},
+    "losses": {"baseline": "bce + soft dice", "cldice": "bce + soft dice + 0.5 x (1 - soft clDice)", "soft_skeleton_iterations": 10},
+    "eval": {"threshold": 0.5, "inference": ["tiled: 512 px tiles, stride 384, overlap averaged, at work resolution", "whole: the valid region resized to long side 1024, then back"],
+             "metrics": ["iou", "dice", "cldice", "centreline_recall", "false_bridges"]},
+    "kernel": {"id": "dolgfish/hfc-organs-g4-train-261130", "gpu": "NvidiaTeslaT4", "internet": true},
+    "_note": "C39 G4 (owner 2026-11-30 'G4 진행'): prepare only; the owner starts the run. Training unit = photo: the owner's lines of every item of a photo are merged into one mask (axial = petiole + axial_unknown; 151 lines, 26 photos), the valid region = the union of the photo's item crops (canopy crops; the whole photo for whole-photo items); pixels outside are ignored in loss and metrics. The 5 items marked no petiole are valid negatives. Work images: the existing private dataset (20 photos) + the same recipe (sRGB, long side 2048, LANCZOS, JPEG 95) for the 6 whole-photo items, which go into the new private labels dataset (needs the owner's approval, C38 rule 6). Folds: photos are the unit (no plant_id; one representative photo per G0 scene group), greedy balance by line count with fold_seed. centreline_recall = share of owner centreline pixels inside the predicted mask; false_bridges = pairs of separate truth components joined by one predicted component. Every value is an engineering assumption declared before any training; nothing is tuned on scores. The final model (all photos) is not trained here: the owner chooses after the cross-validation numbers."
+  },
+  "g4cv2": {
+    "run_id": "261201_organ_g4cv2",
+    "include_rounds": ["g4r2"],
+    "photos_dataset": {"id": "dolgfish/hfc-fd-photos-261123", "photos_json": "runs/261123_foliage_leafseg_auto_draft/kaggle/ds_photos/images/photos.json"},
+    "reuse_images": {"id": "dolgfish/hfc-organs-g4-261130", "dir": "C:/homefarm_data/homefarm_c_work/organ_g4/kaggle/ds_labels"},
+    "labels_dataset": {"id": "dolgfish/hfc-organs-g4cv2-261201", "title": "hfc-organs-g4cv2-261201", "private": true},
+    "work_long_side_px": 2048,
+    "jpeg_quality": 95,
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_g4cv2",
+    "unit": "photo",
+    "classes": ["axial"],
+    "folds": 5,
+    "fold_seed": 261201,
+    "fold_unit": "capture_session",
+    "session_gap_min": 10,
+    "kinds": ["cldice"],
+    "train": {"encoder": "torchvision resnet34, ImageNet weights (BSD-3-Clause)", "decoder": "U-Net (own code)", "tile_px": 512, "batch": 8, "steps": 2500, "optimizer": "AdamW", "lr": 0.0003, "weight_decay": 0.0001, "schedule": "cosine, 100 warm-up steps", "amp": "fp16", "positive_tile_share": 0.5, "scale_jitter": [0.75, 1.25], "hflip": true, "colour_jitter": 0.15, "seed": 0},
+    "losses": {"baseline": "bce + soft dice", "cldice": "bce + soft dice + 0.5 x (1 - soft clDice)", "soft_skeleton_iterations": 10},
+    "eval": {"threshold": 0.5, "inference": ["tiled: 512 px tiles, stride 384, overlap averaged, at work resolution", "whole: the valid region resized to long side 1024, then back"], "metrics": ["iou", "dice", "cldice", "centreline_recall", "false_bridges"]},
+    "kernel": {"id": "dolgfish/hfc-organs-g4cv2-train-261201", "gpu": "NvidiaTeslaT4", "internet": true},
+    "_note": "Owner 2026-12-01 '끝' after the round-2 page (the plan said: score, then retrain with the larger set). Same as g4 (train, losses, eval unchanged) with: the round-2 items added (owner lines incl. accepted model lines; rejected model lines are not lines), +clDice only (the owner's choice after G4), folds by capture session = photos sorted by EXIF time chained while the gap <= session_gap_min (no EXIF time = its own session), greedy by line count with fold_seed. The G4 folds split some same-session photos (ph0049/0051, ph0107/0109/0110, ph0288/0292, ph0303/0304), so the G4 numbers may be optimistic; this run does not. No new photo upload: images come from the photos dataset and the G4 labels dataset; the new private dataset holds labels.json only. Comparison with G4: per-photo metrics of the 26 G1 photos when held out, both runs, reported side by side; no verdict."
+  },
+  "g4r3": {
+    "run_id": "261201_organ_g4r3",
+    "round_tag": "g4r3",
+    "train_block": "g4cv2",
+    "exclude_rounds": ["g4r2"],
+    "sample_file": "sample_r3.json",
+    "photos": {"count": 20, "seed": 261201, "views": ["oblique", "side"], "petiole_clear": "0", "in_photos_dataset": true, "not_in_g1_scene_groups": true,
+               "rule": "the g4r2 rule without the photos of the earlier rounds (exclude_rounds); sorted by file_id, then random.Random(seed).sample(count)"},
+    "items": "the G1 item rule per chosen photo: every canopy (canopy boxes v2) is one item; a photo with no canopy box is one whole-photo item",
+    "model": {"train_photos": "the 46 g4cv2 photos (labels dataset dolgfish/hfc-organs-g4cv2-261201)", "loss": "cldice", "train": "the g4cv2 train block (= g4) unchanged", "inference": "whole", "inference_long_side_px": 1024, "inference_region": "the whole work image", "threshold": 0.5},
+    "lines": {"min_component_px": 100, "min_path_px": 40, "simplify_px": 3.0, "min_width_px": 2, "prune": {"spur_ratio": 1.0, "support_min_px": 6},
+              "orientation": "first point = the end lower in the image (larger y), as the page asks lines to start at the plant-base end",
+              "item": "a line goes to the item crop holding most of its points (ties: the first item); a line with no point in any item crop is dropped and counted",
+              "_note": "unchanged from g4r2"},
+    "proposal_name": "organ_axial_g4r3_v1",
+    "proposal_dir": "data/proposals/organ_axial_g4r3_v1",
+    "page_dir": "C:/homefarm_data/homefarm_c_work/organ_page_r3",
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_g4r3",
+    "kernel": {"id": "dolgfish/hfc-organs-g4r3-final-261201", "gpu": "NvidiaTeslaT4", "internet": true},
+    "_note": "Owner 2026-12-01 '가' (one more round). Same as g4r2 except: the model is trained on the 46 g4cv2 photos, the 20 photos are drawn from the 38 candidates left after g4r2 (new seed). No new upload. Chosen before any prediction was seen."
+  },
+  "g4r2": {
+    "run_id": "261130_organ_g4r2",
+    "photos": {"count": 20, "seed": 261130, "views": ["oblique", "side"], "petiole_clear": "0", "in_photos_dataset": true, "not_in_g1_scene_groups": true,
+               "rule": "photo_views.csv rows with view in `views` and petiole_clear = '0' that are in the private photos dataset and in no G1 scene group; sorted by file_id, then random.Random(seed).sample(count)"},
+    "items": "the G1 item rule per chosen photo: every canopy (canopy boxes v2) is one item; a photo with no canopy box is one whole-photo item",
+    "model": {"train_photos": "the 26 G4 photos (labels dataset dolgfish/hfc-organs-g4-261130, unchanged)", "loss": "cldice", "train": "the g4 train block unchanged", "inference": "whole", "inference_long_side_px": 1024, "inference_region": "the whole work image", "threshold": 0.5},
+    "lines": {"min_component_px": 100, "min_path_px": 40, "simplify_px": 3.0, "min_width_px": 2, "prune": {"spur_ratio": 1.0, "support_min_px": 6},
+              "orientation": "first point = the end lower in the image (larger y), as the page asks lines to start at the plant-base end",
+              "item": "a line goes to the item crop holding most of its points (ties: the first item); a line with no point in any item crop is dropped and counted",
+              "_note": "work-image pixels for the first three values (photo pixels = work / scale). Each predicted component is skeletonised (organ_graph.skeleton / graph / prune, no keypoints); every kept path is one proposed line (Douglas-Peucker with simplify_px), width = 2 x median medial-axis radius."},
+    "proposal_name": "organ_axial_g4r2_v1",
+    "proposal_dir": "data/proposals/organ_axial_g4r2_v1",
+    "page_dir": "C:/homefarm_data/homefarm_c_work/organ_page_r2",
+    "work_dir": "C:/homefarm_data/homefarm_c_work/organ_g4r2",
+    "kernel": {"id": "dolgfish/hfc-organs-g4r2-final-261130", "gpu": "NvidiaTeslaT4", "internet": true},
+    "_note": "Owner 2026-11-30: '+clDice·통째로 사진 몇개에 잎자루 더찾고, 내가 채점' / '20장으로 진행'. One model trained on all 26 G4 photos (+clDice, the g4 train block), whole-image inference on 20 new photos; its lines become proposals on a second copy of the G1 page. The owner accepts / rejects each and draws missed ones; the answers go to the same human_dir (new item ids). Score = accepted, rejected (or deleted), owner-drawn per item. Proposals are never truth until accepted. No new upload: every image is already in the two private datasets. Chosen before any prediction was seen; nothing tuned on scores."
+  },
+  "pipeline": {
+    "schema": "homefarm-c-organ-scan-1",
+    "plants": {"model": "canopy_detector_v14", "confidence": 0.25, "fallback": "whole_photo"},
+    "leaves": {"model": "leaf_box_detector_v14", "confidence": 0.25, "masks": "sam_box_prompt"},
+    "petioles": "owner G1 answers of the same photo when they exist; otherwise not_available: needs trained model",
+    "_note": "C39 addendum 2026-11-30 (owner): one entry, phone_analysis.organ_pipeline.analyze(photo, config) -> one JSON, for homefarm D's plant-shelf scan registration (D29). Detector confidences are the values the v2 boxes were made with (config/foliage_auto_draft.json: 0.25; image sizes from models/registry.json). Leaf masks are SAM 2.1 base+ (public, untuned) inside the leaf boxes, without the v2 cleaning. Depth = the `depth` block; front-back = `front_back_rule`. Every value carries status and provenance; nothing here is trained for organs."
+  },
+  "blade": {
+    "base_max_gap_share": 0.25,
+    "_note": "Geometric base candidate = the blade contour point nearest an axial end, only if that end is within base_max_gap_share x the blade's equivalent diameter; tip candidate = the contour point farthest from that base. Owner points always win. Candidates are labelled geometric_candidate, never confirmed tips or midribs."
+  }
+}

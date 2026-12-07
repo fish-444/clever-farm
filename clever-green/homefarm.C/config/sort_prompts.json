@@ -1,0 +1,31 @@
+{
+  "_note": "Zero-shot proposals only (never the final label). The owner may edit the prompts. The score of a class is the best prompt of that class; the classes are then compared with a softmax.",
+  "model": {
+    "library": "open_clip",
+    "name": "ViT-B-32",
+    "pretrained": "laion2b_s34b_b79k"
+  },
+  "prompts": {
+    "tomato_individual": [
+      "a single small tomato plant in a pot",
+      "a close-up photo of one tomato plant"
+    ],
+    "tomato_whole": [
+      "a tray of many small tomato plants seen from above",
+      "many tomato seedlings on a bench"
+    ],
+    "foliage_individual": [
+      "a close-up photo of one potted plant with large leaves",
+      "one or two alocasia plants with big leaves"
+    ],
+    "foliage_whole": [
+      "many potted plants on a wire shelf seen from above",
+      "a greenhouse shelf full of foliage plants"
+    ],
+    "other": [
+      "a phone screenshot",
+      "a street or a building",
+      "a person or an object, no plants"
+    ]
+  }
+}

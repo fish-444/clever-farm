@@ -1,0 +1,17 @@
+# Example crontab for user `gusdn` on the Pi. Not installed by any script.
+# Made from config by: python3 pi/deploy/crontab_lines.py --config /home/gusdn/homefarm/app/config/config.json
+# (run that again after changing capture.times or sensors.interval_min; capture.times is an open owner question, D13)
+
+# homefarm (made by pi/deploy/crontab_lines.py from config; capture.times = ['12:00', '15:00', '18:00', '21:00'])
+# sensors (AHT20 x 2 + water level) every sensors.interval_min = 10 min
+*/10 * * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.main --sensor-only >> /home/gusdn/homefarm/logs/cron.log 2>&1
+# capture at each capture.times entry (prompt 06 turns this into the daily beta scan)
+0 12 * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.main >> /home/gusdn/homefarm/logs/cron.log 2>&1
+0 15 * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.main >> /home/gusdn/homefarm/logs/cron.log 2>&1
+0 18 * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.main >> /home/gusdn/homefarm/logs/cron.log 2>&1
+0 21 * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.main >> /home/gusdn/homefarm/logs/cron.log 2>&1
+# lamp schedule: ONLY when led.control = relay (every minute and at boot)
+* * * * * cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.led_switch >> /home/gusdn/homefarm/logs/cron.log 2>&1
+@reboot cd /home/gusdn/homefarm/app && /home/gusdn/homefarm/venv/bin/python -m pi.led_switch >> /home/gusdn/homefarm/logs/cron.log 2>&1
+# old temporary photo job: disable it by putting '#' in front of its line, e.g.
+# 0 * * * * /home/gusdn/shoot.sh

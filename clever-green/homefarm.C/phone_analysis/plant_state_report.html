@@ -1,0 +1,165 @@
+<!doctype html>
+<!-- Owner's view of phase S2 (plant-state prompt). Template of phone_analysis/plant_state_report.py: the data is
+     put in by the tool. Read-only: it saves nothing. Values next to the owner's ticks; no verdict. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>식물 상태 S2 — 값과 사진</title>
+<style>
+  :root { --bg: #16191d; --panel: #20252b; --line: #353c45; --text: #e6e9ec; --muted: #9aa4ae; --sel: #5aa0ff; --bar: #5aa0ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, "Malgun Gothic", sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 16px;
+           display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; } h2 { font-size: 15px; margin: 22px 0 8px; }
+  select { font: inherit; color: inherit; background: #2f353c; border: 1px solid #4a525c; border-radius: 4px; padding: 3px 8px; }
+  main { padding: 4px 16px 80px; max-width: 1500px; margin: 0 auto; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  table { border-collapse: collapse; } th, td { padding: 3px 10px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th { color: var(--muted); font-weight: 500; } th:first-child, td:first-child { text-align: left; }
+  .cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+  .note { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin: 12px 0; padding: 10px; display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 400px; gap: 10px; }
+  .card figure { margin: 0; } .card img { display: block; width: 100%; max-height: 520px; object-fit: contain; background: #0d0f12; cursor: zoom-in; }
+  .card figcaption { font-size: 12px; color: var(--muted); padding-top: 2px; }
+  .badge { display: inline-block; border-radius: 3px; padding: 0 6px; margin: 0 4px 2px 0; background: #3a4149; white-space: nowrap; }
+  .badge.s { background: #6b4a12; } .badge.none { background: #254a33; } .badge.unknown { background: #44474d; }
+  .vals td, .vals th { padding: 2px 6px; font-size: 13px; } .vals { width: 100%; }
+  .barcell { width: 110px; } .bar { height: 9px; background: var(--bar); border-radius: 2px; min-width: 1px; }
+  .cur td { background: #26303c; }
+  svg text { fill: var(--muted); font-size: 12px; }
+  @media (max-width: 1100px) { .card { grid-template-columns: 1fr 1fr; } .card .side { grid-column: 1 / 3; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="h1">식물 상태 S2 — 값과 사진</h1>
+  <label class="muted">기준 k <select id="k"></select></label>
+  <label class="muted">정렬 <select id="sort">
+    <option value="share">벗어난 색 비율 큰 순</option><option value="state">내가 고른 상태 순</option><option value="id">번호 순</option>
+    <option value="edge">가장자리 비율 큰 순</option><option value="patch">가장 큰 얼룩 큰 순</option>
+  </select></label>
+  <label class="muted">그룹 <select id="group"><option value="">전체</option><option value="variegated">무늬종</option><option value="non_variegated">비무늬종</option></select></label>
+  <label class="muted">내 답 <select id="state"><option value="">전체</option></select></label>
+  <span id="count" class="muted"></span>
+</header>
+<main>
+  <div class="note small" id="label"></div>
+  <div class="cols">
+    <div><h2>1. 마스크 — 제안(잎 합집합) 대 승인</h2><div id="mask"></div></div>
+    <div><h2>2. 보이는 상태 — 무작위 표본에서의 빈도</h2><div id="states"></div></div>
+  </div>
+  <h2>3. 색 값 — 내가 고른 상태별 값 (기준 k에 따라 바뀜)</h2>
+  <div id="strip"></div>
+  <div class="note small" id="legend"></div>
+  <div id="cards"></div>
+</main>
+<script>
+"use strict";
+const D = /*DATA*/null;
+const NAME = {brown_dry: "갈색·마른 부위", yellow: "노란 부위", pale: "옅은 부위", dark_spots: "검은·짙은 반점", leaf_curl: "잎 말림", none: "이상 없음", unknown: "모름"};
+const GROUP = {variegated: "무늬종", non_variegated: "비무늬종"}, VERDICT = {ok: "맞음", edited: "고침", rejected: "버림"};
+const DIR = {brown: "갈색 쪽", yellow: "노란 쪽", pale: "옅은 쪽", dark: "짙은 쪽", none: "어느 쪽도 아님"};
+const $ = id => document.getElementById(id);
+const pct = (v, d = 1) => v == null ? "–" : (v * 100).toFixed(d) + "%";
+const num = (v, d = 1) => v == null ? "–" : v.toFixed(d);
+const rgb = c => `rgb(${c.join(",")})`;
+const ci = w => `${pct(w[0], 0)} ~ ${pct(w[1], 0)}`;
+let K = D.check_k;
+const LEAF = D.unit === "leaf";
+const val = (it, name) => it[`${name}_k${K}`];
+
+function summary() {
+  const c = D.check, m = c.mask, v = m.verdict, iou = m.iou_proposal_vs_approved;
+  $("label").innerHTML = `<b>무작위 표본만, 같은 기기 계열·같은 장소, n = ${v.ok.n + v.edited.n + v.rejected.n} (색 값은 버림을 뺀 ${D.items.length}개).</b> 색은 보정하지 않은 값이고, 모든 값은 같은 사진 안에서 ${LEAF ? "<b>잎 하나하나의 기준색</b>(그 잎의 초록 픽셀 L*a*b* 중앙값)과의 차이를 잎마다 잰 뒤 포기로 합친 것" : "그 포기 자신의 기준색(초록 픽셀의 L*a*b* 중앙값)과의 차이"}입니다. ` +
+    `규칙의 숫자는 근거 없이 미리 정한 값이며 결과를 보고 고치지 않았습니다 (params ${String(D.params_sha256).slice(0, 12)}). 여기에는 판정이 없습니다.`;
+  const row = (name, s) => `<tr><td>${name}</td><td>${s.n}</td><td>${num(s.median, 3)}</td><td>${num(s.p10, 3)}</td><td>${num(s.min, 3)}</td><td>${pct(s["share_iou_ge_0.9"], 0)}</td></tr>`;
+  $("mask").innerHTML = `<table><tr><th>답</th><th>개수</th><th>비율</th><th>95% 구간</th></tr>` +
+    ["ok", "edited", "rejected"].map(k => `<tr><td>${VERDICT[k]}</td><td>${v[k].n}</td><td>${pct(v[k].share, 0)}</td><td>${ci(v[k].wilson95)}</td></tr>`).join("") + `</table>` +
+    `<table style="margin-top:8px"><tr><th>겹침(IoU)</th><th>n</th><th>중앙값</th><th>하위 10%</th><th>최소</th><th>0.9 이상</th></tr>` +
+    row("버림 뺀 전체", iou.all_not_rejected) + row("고침만", iou.edited_only) + row("무늬종", iou.variegated) + row("비무늬종", iou.non_variegated) + `</table>` +
+    `<div class="small muted" style="margin-top:6px">고침 ${v.edited.n}개의 내용(겹침 있음): 잎 빼기 ${m.edit_kinds_among_edited.removed}, 옆 잎 합치기 ${m.edit_kinds_among_edited.merged}, ` +
+    `빠진 잎 그리기 ${m.edit_kinds_among_edited.added}, 뺄 곳 그리기 ${m.edit_kinds_among_edited.subtracted}</div>`;
+  $("states").innerHTML = `<table><tr><th>상태</th><th>개수</th><th>비율</th><th>95% 구간</th><th>무늬 / 비무늬</th></tr>` +
+    D.state_names.map(k => { const s = c.states[k]; return `<tr><td>${NAME[k]}</td><td>${s.n}</td><td>${pct(s.share, 0)}</td><td>${ci(s.wilson95)}</td><td>${s.by_group.variegated} / ${s.by_group.non_variegated}</td></tr>`; }).join("") +
+    `</table><div class="small muted" style="margin-top:6px">한 포기에 여러 상태를 고를 수 있어 합이 ${c.state_answers}를 넘을 수 있습니다.</div>`;
+  $("legend").innerHTML = `<b>확인 그림 읽는 법</b> (그림은 항상 k = ${D.check_k}): 흰 선 = 승인한 식물 마스크. 색칠 = 기준색에서 ΔE ${D.check_k} 넘게 벗어난 픽셀, 방향별 ` +
+    Object.keys(DIR).map(k => `<span class="sw" style="background:${rgb(D.colours[k])}"></span>${DIR[k]}`).join("") +
+    `. 무늬종의 무늬 픽셀은 재지 않습니다(무늬 그림에서 <span class="sw" style="background:${rgb(D.pattern_colour)}"></span>로 표시). ` +
+    `가장자리 = ${LEAF ? "잎 윤곽에서 잎" : "마스크 윤곽에서 포기"} 반지름의 ${D.edge_band_share * 100}% 안쪽까지의 띠. 그림을 누르면 크게 열립니다.`;
+}
+
+function strip(items, get, floor, fmt, title) {
+  const order = D.state_names.filter(s => items.some(it => it.states.includes(s)));
+  const max = Math.max(floor, ...items.map(it => get(it) || 0)), W = 900, L = 150, H = 26;
+  const x = v => L + (W - L - 20) * v / max;
+  let s = `<svg width="${W}" height="${order.length * H + 30}" role="img" aria-label="상태별 벗어난 색 비율">`;
+  for (let t = 0; t <= 5; t++) { const v = max * t / 5; s += `<line x1="${x(v)}" y1="4" x2="${x(v)}" y2="${order.length * H + 6}" stroke="#353c45"/><text x="${x(v)}" y="${order.length * H + 22}" text-anchor="middle">${fmt(v)}</text>`; }
+  order.forEach((st, r) => {
+    const rows = items.filter(it => it.states.includes(st)), y = r * H + 18;
+    s += `<text x="${L - 8}" y="${y + 4}" text-anchor="end">${NAME[st]} (${rows.length})</text>`;
+    rows.forEach((it, i) => { const v = get(it); if (v != null) s += `<circle cx="${x(v)}" cy="${y + ((i * 7) % 11) - 5}" r="4" fill="${it.group === "variegated" ? "#ffb347" : "#5aa0ff"}" fill-opacity="0.75"><title>${it.crop_id} ${fmt(v)}</title></circle>`; });
+  });
+  return `<div class="small" style="margin-top:8px">${title}</div>` + s + `</svg>`;
+}
+
+function card(it) {
+  const img = (suffix, cap) => `<figure><a href="${D.images}/${it.crop_id}${suffix}.jpg" target="_blank"><img loading="lazy" src="${D.images}/${it.crop_id}${suffix}.jpg" alt="${it.crop_id} ${cap}"></a><figcaption>${cap}</figcaption></figure>`;
+  const e = it.edits, edits = [["removed_parts", "잎 뺌"], ["merged_parts", "합침"], ["added", "그림"], ["subtracted", "뺀 곳"]].filter(([k]) => e[k]).map(([k, n]) => `${n} ${e[k]}`).join(", ");
+  const top = Math.max(0.02, ...D.k.map(k => it[`offcolour_share_k${k}`] || 0));
+  const shares = D.k.map(k => { const v = it[`offcolour_share_k${k}`]; return `<tr class="${k === K ? "cur" : ""}"><td>ΔE &gt; ${k}</td><td>${pct(v)}</td><td class="barcell"><div class="bar" style="width:${v == null ? 0 : 100 * v / top}%"></div></td></tr>`; }).join("");
+  const dirs = Object.keys(DIR).map(d => `<tr><td><span class="sw" style="background:${rgb(D.colours[d])};margin-left:0"></span>${DIR[d]}</td><td>${pct(val(it, "toward_" + d), 0)}</td></tr>`).join("");
+  return `<div class="card">${img("_photo", "사진 + 승인 마스크")}${img("", `벗어난 색 (k = ${D.check_k})`)}
+    <div class="side">
+      <div><b>${it.crop_id}</b> <span class="muted">${GROUP[it.group]} · ${it.sample === "random" ? "무작위" : "내가 고름"} · 마스크 ${VERDICT[it.mask_verdict]}${edits ? " (" + edits + ")" : ""}</span></div>
+      <div style="margin:4px 0">내 답: ${it.states.map(s => `<span class="badge ${s === "none" || s === "unknown" ? s : "s"}">${NAME[s]}</span>`).join("") || `<span class="muted">없음</span>`}</div>
+      ${it.measured_px ? `<table class="vals"><tr><th>벗어난 색 비율</th><th></th><th></th></tr>${shares}</table>
+      <table class="vals" style="margin-top:6px"><tr><th>k = ${K} 에서</th><th></th></tr>
+        <tr><td>벗어난 픽셀의 방향 (겹칠 수 있음)</td><td></td></tr>${dirs}
+        <tr><td>가장자리 띠 / 안쪽</td><td>${pct(val(it, "edge_share"))} / ${pct(val(it, "inside_share"))}</td></tr>
+        <tr><td>얼룩 개수 · 가장 큰 얼룩(포기 면적 대비)</td><td>${val(it, "comp_count") ?? "–"} · ${pct(val(it, "comp_max_share"), 2)}</td></tr>
+        <tr><td>벗어난 면적 중 가장 큰 얼룩</td><td>${pct(val(it, "comp_max_of_offcolour"), 0)}</td></tr>
+        ${LEAF ? `<tr><td>잎별 비율: 최대 / 중앙 (잰 잎 ${it.leaf_measured_n} / ${it.leaf_n})</td><td>${pct(val(it, "leaf_max"))} / ${pct(val(it, "leaf_med"))}</td></tr>
+        <tr><td>잎끼리의 기준색 차이 ΔE: 최대 / 중앙</td><td>${num(it.leafref_dE_max)} / ${num(it.leafref_dE_med)}</td></tr>
+        <tr><td>기준색이 포기와 ΔE ${K} 넘게 다른 잎의 픽셀</td><td>${pct(val(it, "leafref_px_share"), 0)}</td></tr>
+        <tr><td class="muted">포기 전체를 기준으로 했을 때(이전 방식)</td><td class="muted">${it.previous ? pct(it.previous[`offcolour_share_k${K}`]) : "–"}</td></tr>`
+        : `<tr><td>잎 상자별 비율: 최대 / 중앙 (${it.leafbox_n}개)</td><td>${pct(val(it, "leafbox_max"))} / ${pct(val(it, "leafbox_med"))}</td></tr>`}
+      </table>
+      <table class="vals" style="margin-top:6px"><tr><th>기준과 픽셀</th><th></th></tr>
+        <tr><td>기준색 L* a* b* (보정 없음)</td><td>${num(it.ref_L)} ${num(it.ref_a)} ${num(it.ref_b)}</td></tr>
+        <tr><td>ΔE 중앙값 · 95%</td><td>${num(it.dE_p50)} · ${num(it.dE_p95)}</td></tr>
+        <tr><td>ΔL* 5% ~ 95%</td><td>${num(it.dL_p5)} ~ ${num(it.dL_p95)}</td></tr>
+        <tr><td>잰 픽셀 / 마스크</td><td>${pct(it.measured_px / it.mask_area_px, 0)}</td></tr>
+        ${it.group === "variegated" ? `<tr><td>무늬 비율 (${LEAF ? `두 색으로 나뉜 잎 ${it.leaf_two_tone_n} / ${it.leaf_n}` : it.tone === "two_tone" ? "두 색" : "한 색으로 봄"})</td><td>${pct(it.pattern_share, 0)}</td></tr>` : ""}
+      </table>${LEAF && it.leaves.length ? `<details style="margin-top:6px"><summary class="small muted">잎별 값 (${it.leaves.length})</summary><table class="vals">
+        <tr><th>잎</th><th>ΔE &gt; ${K}</th><th>기준색 차이</th><th>무늬</th></tr>${it.leaves.map(l => `<tr><td>${l.leaf_id.replace(it.crop_id.split("_")[0] + "_", "")}${l.source === "own" ? "" : l.source === "merged" ? " (합침)" : " (그림)"}</td>` +
+          (l.measured ? `<td>${pct(l[`offcolour_share_k${K}`])}</td><td>${num(l.ref_dE_to_plant)}</td><td>${l.tone === "two_tone" ? pct(l.pattern_share, 0) : "–"}</td>` : `<td colspan="3" class="muted">재지 않음 (${l.reason === "too_few_measured_px" ? "픽셀 부족" : "제 픽셀 없음"})</td>`) + `</tr>`).join("")}</table></details>` : ""}${it.has_pattern_image ? `<div class="small" style="margin-top:6px"><a href="${D.images}/${it.crop_id}_pattern.jpg" target="_blank" style="color:var(--sel)">무늬로 나눈 픽셀 보기</a></div>` : ""}` : `<div class="muted">잴 수 있는 픽셀이 없습니다.</div>`}
+    </div></div>`;
+}
+
+function render() {
+  K = +$("k").value;
+  const g = $("group").value, st = $("state").value, sort = $("sort").value;
+  let items = D.items.filter(it => (!g || it.group === g) && (!st || it.states.includes(st)));
+  const key = {share: it => -(val(it, "offcolour_share") || 0), edge: it => -(val(it, "edge_share") || 0), patch: it => -(val(it, "comp_max_share") || 0),
+               state: it => Math.min(99, ...it.states.map(s => ["brown_dry", "yellow", "pale", "dark_spots", "leaf_curl", "unknown", "none"].indexOf(s))), id: () => 0}[sort];
+  items = items.slice().sort((a, b) => key(a) - key(b) || a.crop_id.localeCompare(b.crop_id));
+  $("count").textContent = `${items.length} / ${D.items.length} 포기`;
+  const shown = D.items.filter(it => !g || it.group === g);
+  $("strip").innerHTML = strip(shown, it => val(it, "offcolour_share"), 0.05, v => pct(v, 0), `벗어난 색 비율 (ΔE &gt; ${K}${LEAF ? ", 잎 안에서" : ""})`) +
+    (LEAF ? strip(shown, it => it.leafref_dE_max, 5, v => num(v, 0), "잎끼리의 기준색 차이 ΔE 최대 (잎 사이)") : "") +
+    `<div class="small muted"><span class="sw" style="background:#ffb347;margin-left:0"></span>무늬종 <span class="sw" style="background:#5aa0ff"></span>비무늬종 · 점 하나 = 포기 하나. ` +
+    `"이상 없음" 외의 상태는 개수가 너무 적어 이 그림으로 "구분된다 / 안 된다"를 말할 수 없습니다.</div>`;
+  $("cards").innerHTML = items.map(card).join("");
+}
+
+$("k").innerHTML = D.k.map(k => `<option value="${k}" ${k === D.check_k ? "selected" : ""}>ΔE &gt; ${k}</option>`).join("");
+$("state").innerHTML += D.state_names.map(s => `<option value="${s}">${NAME[s]}</option>`).join("");
+for (const id of ["k", "sort", "group", "state"]) $(id).onchange = render;
+if (LEAF) $("h1").textContent += " (잎 단위 → 포기)";
+summary(); render();
+</script>
+</body>
+</html>

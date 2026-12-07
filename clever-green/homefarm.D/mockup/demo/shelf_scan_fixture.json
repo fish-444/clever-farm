@@ -1,0 +1,137 @@
+{
+  "contract_version": "draft-0",
+  "contract_status": "초안 (C S0 전) — field names follow docs/shelf_scan_contract_draft.md",
+  "note": "Fake data for the CLEVER-GREEN web screens. Boxes were placed by hand on photos/shelf_example.jpg (caption '시연용 표시'). Plants created from new_plant items get the id 'pl-<scan_id>-<item_id>', which is how scan-002 refers to them.",
+  "demo_seed": {
+    "_comment": "D-side addition: the greenhouses and plants that exist before the first scan. Not part of C's answer.",
+    "greenhouses": [
+      { "id": "gh-a", "name": "예시 온실 A", "rows": 3, "slots": 5, "width_cm": 70, "depth_cm": 40, "light": "인공광" },
+      { "id": "gh-c", "name": "예시 온실 C (비어 있음)", "rows": 3, "slots": 5, "width_cm": 40, "depth_cm": 25, "light": "둘 다" }
+    ],
+    "plants": [
+      { "plant_id": "p1", "greenhouse_id": "gh-a", "name": "알로카시아 1", "crop": "alocasia", "cultivar_name": null, "row": 3, "slot": 1,
+        "status": "active", "archived_at": null, "archived_reason": null, "registered_by": "owner", "created_by_scan": null },
+      { "plant_id": "p2", "greenhouse_id": "gh-a", "name": "알로카시아 2", "crop": "alocasia", "cultivar_name": null, "row": 3, "slot": 5,
+        "status": "active", "archived_at": null, "archived_reason": null, "registered_by": "owner", "created_by_scan": null }
+    ]
+  },
+  "scans": [
+    {
+      "scan_id": "scan-001",
+      "photo": "photos/shelf_example.jpg",
+      "photo_size": { "w": 1200, "h": 900 },
+      "taken_at": "2026-12-04T10:00:00+09:00",
+      "shelf_id": "gh-a",
+      "engine": {
+        "detector": "canopy_detector_v14",
+        "pot_detector": "pot_detector (C S1, 이름 미정)",
+        "association": "pot_plant_association (C S2, 이름 미정)",
+        "crop": "crop_classifier (C S3, 이름 미정)",
+        "matcher": "same_plant_matcher (C S4, 이름 미정)"
+      },
+      "items": [
+        { "item_id": "1", "canopy_box": [84, 0, 312, 270], "pot_box": [130, 190, 270, 290], "association": "matched",
+          "row": 3, "slot": 1, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.94,
+          "match": "same_plant", "plant_id": "p1", "candidate_plant_ids": [],
+          "confidence": 0.91, "confidence_parts": { "detector": 0.95, "association": 0.93, "slot": 0.92, "crop": 0.94, "match": 0.9 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "2", "canopy_box": [252, 54, 504, 612], "pot_box": [300, 480, 460, 612], "association": "matched",
+          "row": 2, "slot": 2, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.9,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.88, "confidence_parts": { "detector": 0.92, "association": 0.9, "slot": 0.89, "crop": 0.9, "match": 0.86 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "3", "canopy_box": [396, 162, 900, 810], "pot_box": [540, 640, 760, 810], "association": "matched",
+          "row": 2, "slot": 3, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.93,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.9, "confidence_parts": { "detector": 0.96, "association": 0.88, "slot": 0.9, "crop": 0.93, "match": 0.87 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "4", "canopy_box": [804, 0, 984, 360], "pot_box": [840, 260, 960, 360], "association": "matched",
+          "row": 3, "slot": 4, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.88,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.86, "confidence_parts": { "detector": 0.9, "association": 0.87, "slot": 0.85, "crop": 0.88, "match": 0.84 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "5", "canopy_box": [984, 36, 1200, 324], "pot_box": [1020, 230, 1180, 324], "association": "matched",
+          "row": 3, "slot": 5, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.87,
+          "match": "ambiguous", "plant_id": null, "candidate_plant_ids": ["p2"],
+          "confidence": 0.62, "confidence_parts": { "detector": 0.88, "association": 0.85, "slot": 0.83, "crop": 0.87, "match": 0.41 },
+          "registration_status": "needs_check", "registered_by": "auto" },
+        { "item_id": "6", "canopy_box": [756, 423, 1200, 900], "pot_box": [860, 760, 1100, 900], "association": "matched",
+          "row": 1, "slot": 5, "slot_reason": null, "crop_type": "other", "crop_prob": 0.38,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.55, "confidence_parts": { "detector": 0.86, "association": 0.8, "slot": 0.82, "crop": 0.38, "match": 0.8 },
+          "registration_status": "needs_check", "registered_by": "auto" },
+        { "item_id": "7", "canopy_box": null, "pot_box": [0, 540, 132, 756], "association": "pot_without_canopy",
+          "row": 1, "slot": 1, "slot_reason": null, "crop_type": "other", "crop_prob": 0.2,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.4, "confidence_parts": { "detector": 0.7, "association": 0.3, "slot": 0.8, "crop": 0.2, "match": 0.75 },
+          "registration_status": "needs_check", "registered_by": "auto" },
+        { "item_id": "8", "canopy_box": [96, 297, 264, 495], "pot_box": null, "association": "canopy_without_pot",
+          "row": 2, "slot": 1, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.85,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.8, "confidence_parts": { "detector": 0.84, "association": 0.76, "slot": 0.8, "crop": 0.85, "match": 0.83 },
+          "registration_status": "auto", "registered_by": "auto" }
+      ],
+      "missing_now": [],
+      "summary": {
+        "by_status": { "auto": 5, "needs_check": 3 },
+        "by_match": { "same_plant": 1, "new_plant": 6, "ambiguous": 1 }
+      }
+    },
+    {
+      "scan_id": "scan-002",
+      "photo": "photos/shelf_example.jpg",
+      "photo_size": { "w": 1200, "h": 900 },
+      "taken_at": "2026-12-04T18:00:00+09:00",
+      "shelf_id": "gh-a",
+      "engine": {
+        "detector": "canopy_detector_v14",
+        "pot_detector": "pot_detector (C S1, 이름 미정)",
+        "association": "pot_plant_association (C S2, 이름 미정)",
+        "crop": "crop_classifier (C S3, 이름 미정)",
+        "matcher": "same_plant_matcher (C S4, 이름 미정)"
+      },
+      "items": [
+        { "item_id": "1", "canopy_box": [130, 0, 358, 270], "pot_box": [176, 190, 316, 290], "association": "matched",
+          "row": 3, "slot": 2, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.95,
+          "match": "same_plant", "plant_id": "p1", "candidate_plant_ids": [],
+          "confidence": 0.9, "confidence_parts": { "detector": 0.95, "association": 0.92, "slot": 0.9, "crop": 0.95, "match": 0.88 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "2", "canopy_box": [252, 54, 504, 612], "pot_box": [300, 480, 460, 612], "association": "matched",
+          "row": 2, "slot": 2, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.91,
+          "match": "same_plant", "plant_id": "pl-scan-001-2", "candidate_plant_ids": [],
+          "confidence": 0.92, "confidence_parts": { "detector": 0.93, "association": 0.91, "slot": 0.9, "crop": 0.91, "match": 0.95 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "3", "canopy_box": [396, 162, 900, 810], "pot_box": [540, 640, 760, 810], "association": "matched",
+          "row": 2, "slot": 3, "slot_reason": "두 줄 사이", "crop_type": "alocasia", "crop_prob": 0.92,
+          "match": "same_plant", "plant_id": "pl-scan-001-3", "candidate_plant_ids": [],
+          "confidence": 0.64, "confidence_parts": { "detector": 0.95, "association": 0.88, "slot": 0.45, "crop": 0.92, "match": 0.9 },
+          "registration_status": "needs_check", "registered_by": "auto" },
+        { "item_id": "4", "canopy_box": [804, 0, 984, 360], "pot_box": [840, 260, 960, 360], "association": "matched",
+          "row": 3, "slot": 4, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.9,
+          "match": "same_plant", "plant_id": "pl-scan-001-4", "candidate_plant_ids": [],
+          "confidence": 0.89, "confidence_parts": { "detector": 0.9, "association": 0.88, "slot": 0.88, "crop": 0.9, "match": 0.92 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "5", "canopy_box": [984, 36, 1200, 324], "pot_box": [1020, 230, 1180, 324], "association": "matched",
+          "row": 3, "slot": 5, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.89,
+          "match": "same_plant", "plant_id": "p2", "candidate_plant_ids": [],
+          "confidence": 0.87, "confidence_parts": { "detector": 0.88, "association": 0.86, "slot": 0.85, "crop": 0.89, "match": 0.88 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "6", "canopy_box": [756, 423, 1200, 900], "pot_box": [860, 760, 1100, 900], "association": "matched",
+          "row": 1, "slot": 5, "slot_reason": null, "crop_type": "other", "crop_prob": 0.4,
+          "match": "same_plant", "plant_id": "pl-scan-001-6", "candidate_plant_ids": [],
+          "confidence": 0.8, "confidence_parts": { "detector": 0.87, "association": 0.82, "slot": 0.84, "crop": 0.4, "match": 0.9 },
+          "registration_status": "auto", "registered_by": "auto" },
+        { "item_id": "7", "canopy_box": [0, 470, 150, 640], "pot_box": [0, 540, 132, 756], "association": "matched",
+          "row": 1, "slot": 1, "slot_reason": null, "crop_type": "alocasia", "crop_prob": 0.83,
+          "match": "new_plant", "plant_id": null, "candidate_plant_ids": [],
+          "confidence": 0.81, "confidence_parts": { "detector": 0.82, "association": 0.85, "slot": 0.86, "crop": 0.83, "match": 0.8 },
+          "registration_status": "auto", "registered_by": "auto" }
+      ],
+      "missing_now": ["pl-scan-001-8"],
+      "summary": {
+        "by_status": { "auto": 6, "needs_check": 1 },
+        "by_match": { "same_plant": 6, "new_plant": 1, "ambiguous": 0 }
+      }
+    }
+  ]
+}
