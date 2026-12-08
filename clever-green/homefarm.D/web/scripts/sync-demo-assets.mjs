@@ -13,6 +13,8 @@ const files = [
   ["vendor/three.min.js", "viewer/three.min.js"],
   ["vendor/OrbitControls.js", "viewer/OrbitControls.js"],
   ["viewer3d.js", "viewer/viewer3d.js"],
+  ["shapes_sheet.html", "viewer/shapes.html"], // D83 check sheet of the 20 shapes
+  ["../web/lib/scan/crop_shape_map.json", "viewer/crop_shape_map.json"],
 ];
 for (const [from, to] of files) {
   mkdirSync(dirname(join(out, to)), { recursive: true });

@@ -1,0 +1,58 @@
+shape_key,crop_group,prompt
+broad_leaf,foliage,a potted plant with a few large broad leaves on long stems
+broad_leaf,foliage,a houseplant with big heart-shaped or arrow-shaped leaves
+broad_leaf,foliage,a leafy plant in a pot with wide flat leaves
+fern,foliage,a potted fern with many finely divided feathery fronds
+fern,foliage,a plant with arching fronds made of many small leaflets
+fern,foliage,a bushy fern in a pot with lacy green leaves
+vine,foliage,a potted plant with long trailing vines hanging over the pot
+vine,foliage,a climbing plant with stems winding up a pole or trellis
+vine,foliage,a houseplant with long stems of small leaves cascading down
+palm_tree,foliage,a small palm tree in a pot with fan-shaped or feather-shaped fronds
+palm_tree,foliage,an indoor plant with a thin trunk and a crown of long leaves on top
+palm_tree,foliage,a potted palm with arching pinnate leaves
+rosette,leafy_veg,a lettuce-like plant with leaves growing in a round rosette from the center
+rosette,leafy_veg,a leafy vegetable with soft wide leaves forming a low head
+rosette,leafy_veg,a low round clump of tender salad leaves
+upright_herb,leafy_veg,an upright bushy herb with many small leaves on straight stems
+upright_herb,leafy_veg,a potted herb with several stems standing up and small leaves
+upright_herb,leafy_veg,a small shrubby herb plant with branching green stems
+grass_blade,leafy_veg,a clump of thin long grass-like leaves standing straight up
+grass_blade,leafy_veg,a plant made of narrow hollow tube-shaped leaves like chives
+grass_blade,leafy_veg,a tuft of slender green blades growing from the base
+bush_fruit,fruit_veg,a bushy vegetable plant with fruits hanging among the leaves
+bush_fruit,fruit_veg,a tomato or pepper plant with branching stems and small fruits
+bush_fruit,fruit_veg,a leafy bush in a pot carrying round or long fruits
+low_runner,fruit_veg,a low plant with leaves in groups of three and runners spreading over the soil
+low_runner,fruit_veg,a ground-hugging plant with small red berries under the leaves
+low_runner,fruit_veg,a short spreading plant sending out thin runner stems
+vine_trellis,fruit_veg,a vegetable vine climbing a net or trellis with tendrils
+vine_trellis,fruit_veg,a tall climbing plant tied to strings with fruits hanging from it
+vine_trellis,fruit_veg,a vine with large leaves and curly tendrils growing upward
+compact_rosette,succulent,a small succulent with thick fleshy leaves in a tight rosette
+compact_rosette,succulent,a rosette-shaped succulent that looks like a flower made of leaves
+compact_rosette,succulent,a low compact succulent with plump overlapping leaves
+cactus,succulent,a spiny cactus in a pot
+cactus,succulent,a round or column-shaped cactus covered with spines
+cactus,succulent,a small cactus with ribs and clusters of thorns
+sword_upright,succulent,a plant with stiff upright sword-shaped leaves
+sword_upright,succulent,a succulent with long thick pointed leaves standing straight up
+sword_upright,succulent,a clump of tall rigid strap-like leaves growing from the soil
+trailing_succulent,succulent,a succulent with strings of small bead-like leaves hanging down
+trailing_succulent,succulent,a hanging pot with long trailing stems of plump little leaves
+trailing_succulent,succulent,a cascading succulent with chains of tiny round leaves
+orchid_stalk,flower,an orchid in a pot with a tall arching flower stalk
+orchid_stalk,flower,a plant with a few broad leaves at the base and a long stem of flowers
+orchid_stalk,flower,a potted orchid with flowers on a spike above the leaves
+bushy_bloom,flower,a bushy flowering plant covered with many small blooms
+bushy_bloom,flower,a rounded potted plant with clusters of colorful flowers
+bushy_bloom,flower,a leafy flowering pot plant with flowers all over
+bulb_single,flower,a single flower on a straight stem growing from a bulb
+bulb_single,flower,a tulip-like flower standing above a few long leaves
+bulb_single,flower,a bulb plant with one tall flower stem
+moss_mat,other,a flat green mat of moss covering the soil
+moss_mat,other,a dense carpet of moss in a pot
+moss_mat,other,a cushion of soft green moss
+bonsai,other,a bonsai tree in a shallow pot
+bonsai,other,a miniature tree with a thick trunk and pruned branches in a small dish
+bonsai,other,a small shaped tree grown in a bonsai tray

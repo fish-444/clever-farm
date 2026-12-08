@@ -298,3 +298,53 @@ C:\Users\sho36\.venvs\homefarm_c\Scripts\python.exe -m phone_analysis.organ_pipe
 ```
 
 위 `petioles`·`attachments` 는 `photo_id` 없이 불렀을 때의 모양입니다. ph0244는 `photo_id` 를 주면 소유자 선 5개와 연결 10개가 나옵니다.
+
+## 7. 개체 측정: 사진 1장 → 값 1벌 (`POST /api/v1/measure`, 2026-12-07, homefarm D78·D79 W-P P1)
+
+> **2026-12-08 (R1 WP1):** 웹이 부르는 주소는 이제 homefarm.D 분석 서버의 `POST /v1/measure` 입니다.
+> - 이 주소(`/api/v1/measure`)는 그대로 남고 같은 결과를 냅니다.
+> - 두 주소 모두 공용 코드 `phone_analysis/measure/` 를 부릅니다 (`photo`, `v14`, `service`, `supabase_auth`).
+> - 답에 `stage_status` 가 더해졌습니다 (`ok | no_key | network_error | off`, 스위치 `LEAF_STAGE_PROVIDER`).
+
+homefarm.D 웹이 식물 사진을 저장한 뒤 부르는 주소입니다. 이 주소는 **값만 돌려주고 아무것도 저장하지 않습니다**. `farm.db`, `PLANTS`, 사진 폴더, 이력은 그대로입니다. 기록(`observations`)은 D 브라우저가 씁니다(D64).
+
+**요청**
+- 머리: `Authorization: Bearer <Supabase access token>`
+- 본문(JSON): `{"photo_path": "<user id>/....jpg", "plant_id": "...", "crop": "alocasia" | null}`
+
+**처리 순서**
+1. 토큰을 Supabase `GET /auth/v1/user` 로 확인해 사용자 id를 얻습니다. 없거나 틀리면 401.
+2. `photo_path` 가 `<사용자 id>/` 로 시작하지 않거나 `..` 를 담으면 403.
+3. Storage `photos` 버킷에서 그 사용자의 토큰으로 사진을 받습니다. 20 MB / 5천만 화소까지, EXIF 방향을 폅니다.
+4. 엔진이 등록된 v14 경로(`FARM_ENGINE=phone_analysis`)가 아니면 503. Roboflow·데모·`yolov8n.pt` 로 대신하지 않습니다.
+5. 앱의 개별 사진 분석(`_analyze_file`: 가운데 포기와 그 잎)을 그대로 돌립니다. 원자료 추출(`raw_extract`)과 기관 단계는 돌리지 않습니다. 잎 마스크가 켜져 있어도 그 값은 응답에 넣지 않습니다.
+
+**응답 200 (`schema: homefarm-c-plant-measure-1`)**
+
+| 칸 | 내용 |
+|---|---|
+| `plant_id`, `photo` | 요청에서 받은 값 |
+| `photo_size` | `{w, h}`, 방향을 편 뒤의 픽셀 |
+| `measured_at` | UTC ISO-8601 |
+| `engine` | `name: "phone_analysis"`, `model_name`·`model_version`(포기·잎 모델을 `+` 로 이음, 앱 기록과 같은 모양), `canopy`·`leaf` = `"<등록 이름> <버전> (<sha256 앞 8자>)"` |
+| `measured` | `leaf_count`, `size_class`, `canopy_cm`, `leaf_max_cm`, `colour_box_rgb`, `colour_box_leaves`, `colour_box_of`, `colour_box_via` — 이름·뜻·단위는 §2.2 와 같습니다 |
+| `limits[]` | 알로카시아로만 학습, v14 점수는 cv_only, 값은 제안, 거리 보정 여부(`CAM_HEIGHT_CM`) |
+
+단계별 잎 수(`shoot/mature/old_count`)는 넣지 않습니다(P2).
+
+**오류**
+
+| 코드 | 언제 |
+|---|---|
+| 401 | 토큰 없음·거절 |
+| 403 | 남의 사진 경로, `..` |
+| 404 | Storage에 사진 없음 |
+| 413 | 20 MB 또는 5천만 화소 초과 |
+| 422 | 사진을 읽을 수 없음 |
+| 503 | v14 엔진이 아님 / Supabase 설정 없음 / 로그인 확인·Storage 연결 안 됨 |
+
+**설정**(이름만, 값은 비밀 아님): `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FARM_ALLOWED_ORIGINS`(쉼표 목록, 기본 `http://localhost:3000`).
+- Supabase 설정이 없으면 이 주소만 503 이고, `GET /api/engine` 의 `measure` 칸이 이유를 보여 줍니다. 앱의 나머지는 그대로입니다.
+- 브라우저 호출(CORS)은 `FARM_ALLOWED_ORIGINS` 의 출처에서 `POST` 만 받습니다. 앱 자체 화면은 같은 출처라 영향이 없습니다.
+- 토큰·사진 경로·사진은 로그에 남기지 않습니다.
+- 로그인 확인 코드는 `cg_auth.py` 로, homefarm.D `api/supabase_auth.py` 를 옮긴 것입니다. C와 D가 한 프로그램이 되면 합칩니다(D77).

@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- D83 check sheet: all 20 shape presets in the greenhouse viewer at its default camera.
+     Served as /demo/viewer/shapes.html (copied by web/scripts/sync-demo-assets.mjs). ?size=8 draws every plant at
+     8 cm canopy (the smallest size to check); without it each shape uses its own default size. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D 모양 20종</title>
+<style>
+  body { margin: 0; font: 14px "Malgun Gothic", system-ui, sans-serif; background: #f6f7f4; color: #1d221c; }
+  h1 { font-size: 16px; margin: 12px 16px 4px; font-weight: 600; }
+  p { margin: 0 16px 8px; color: #5b6158; }
+  #view { position: relative; width: 1200px; height: 760px; margin: 0 16px; border-radius: 12px; overflow: hidden; background: #eef2ea; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+  .viewer-labels { position: absolute; inset: 0; pointer-events: none; }
+  .v-label { position: absolute; transform: translate(-50%, -100%); background: rgba(255,255,255,.94); border-radius: 999px; padding: 1px 7px; font-size: 12px; white-space: nowrap; }
+  #grid { display: grid; grid-template-columns: repeat(10, 112px); gap: 8px; margin: 0 16px 16px; }
+  #grid figure { margin: 0; text-align: center; font-size: 12px; background: #fff; border-radius: 10px; padding: 4px; }
+  #grid img { width: 104px; height: 104px; display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<h1 id="title">3D 모양 20종 · 기본 카메라</h1>
+<p id="sub"></p>
+<div id="view"></div>
+<h1>하나씩 (등록 화면 미리보기와 같은 그림)</h1>
+<div id="grid"></div>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script src="viewer3d.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const size = Number(q.get('size')) || undefined;
+  // ?sizes=3,5,30: those widths side by side on a 60 x 40 cm shelf, phone-sized view (D85 check); a tap shows the pick
+  if (q.get('sizes')) {
+    const ws = q.get('sizes').split(',').map(Number);
+    const view = document.getElementById('view'); view.style.width = 'calc(100% - 32px)'; view.style.height = '46vh';
+    document.getElementById('grid').remove(); document.querySelector('h1:nth-of-type(2)').remove(); // keep the page phone-wide
+    document.getElementById('title').textContent = '측정 폭 ' + ws.join(' · ') + ' cm';
+    const sub = document.getElementById('sub');
+    window.Viewer3D.mount(view, { w: 60, d: 40, light: '인공광' }, ws.map((w, i) => ({
+      id: 'p' + w, name: `측정 ${w}cm`, shape: 'broad_leaf', color: '#2f6b3f', canopy: w, x: -20 + i * 20, z: 0 })),
+      { onPick: id => { sub.textContent = id ? '누른 식물: ' + id.slice(1) + 'cm' : '빈 곳을 누름'; document.body.dataset.picked = id || ''; } });
+    sub.textContent = '화분을 눌러 보세요';
+  } else
+  fetch('crop_shape_map.json').then(r => r.json()).then(map => {
+    const color = Object.fromEntries(map.groups.map(g => [g.key, g]));
+    const slots = 5, rows = 4, cell = 24, W = slots * cell, D = rows * cell;
+    const plants = map.shapes.map((s, i) => {
+      const row = Math.floor(i / slots), slot = i % slots, g = color[s.crop_group];
+      return { id: s.shape_key, name: `${i + 1} ${s.label_ko}`, shape: s.shape_key, color: g.color, accent: g.accent, canopy: size,
+               x: -W / 2 + (slot + 0.5) * cell, z: -D / 2 + (row + 0.5) * cell };
+    });
+    document.getElementById('sub').textContent = (size ? `모든 식물 측정 폭 ${size} cm (5 cm 보다 작으면 5 cm 로 그림)` : '모양마다 기본 크기') +
+      ' · 줄마다 무리 순서(관엽 → 잎채소 → 열매 → 다육 → 꽃 → 기타), 색은 무리 색';
+    window.Viewer3D.mount(document.getElementById('view'), { w: W, d: D, light: '창가' }, plants, {});
+    const grid = document.getElementById('grid');
+    map.shapes.forEach((s, i) => {
+      const g = color[s.crop_group]; const f = document.createElement('figure');
+      f.innerHTML = `<img alt=""><figcaption>${i + 1} ${s.label_ko}<br><span style="color:${g.color}">●</span> ${g.label_ko}</figcaption>`;
+      f.querySelector('img').src = window.Viewer3D.thumb(s.shape_key, g.color, g.accent, 208);
+      grid.appendChild(f);
+    });
+    window.sheetReady = true;
+  });
+</script>
+</body>
+</html>

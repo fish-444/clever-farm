@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { preparePhoto } from "@/lib/scan/prepare-photo";
 import { checkInput, mergePage, scanRow } from "./calendar";
 import { addDays, localDate } from "./dates";
+import { measurePlantPhoto, measureView, type PlantMeasure } from "./measure";
 import { RecordError } from "./memory";
 import type { RecordsRepository } from "./repository";
 import type { PlantCare, RecordInput, RecordItem, RecordKind, Scope, TrashEntry } from "./types";
@@ -142,6 +143,8 @@ export class SupabaseRecords implements RecordsRepository {
   constructor(
     private supabase: SupabaseClient = createClient(),
     private clock: () => Date = () => new Date(),
+    private measureUrl: string = process.env.NEXT_PUBLIC_MEASURE_URL ?? "",
+    private fetchFn: typeof fetch = (...args) => fetch(...args),
   ) {}
 
   changed() {
@@ -194,7 +197,7 @@ export class SupabaseRecords implements RecordsRepository {
 
     let { water, care, notes, photos } = this.ownerQueries(w, false);
     // observations have no deleted_at: rows of a trashed plant drop out below (its greenhouse is unknown here)
-    let seen = db.from("observations").select("id,plant_id,on_date,created_at");
+    let seen = db.from("observations").select("id,plant_id,on_date,created_at,measured");
     seen = "from" in w ? seen.gte("on_date", w.from).lte("on_date", w.to) : seen.lt("on_date", w.before).order("on_date", { ascending: false }).limit(w.limit);
     // scans.at is a moment, not a date: compare with the device's local midnights
     let scans = db.from("scans").select("id,workbench_id,at,items_state,undone_at").eq("kind", "shelf");
@@ -225,7 +228,8 @@ export class SupabaseRecords implements RecordsRepository {
         items: group(se.data, (r) => {
           const gh = greenhouseOf.get(r.plant_id as string);
           if (!gh) return null;
-          return { ...base, kind: "analysis", greenhouse_id: gh, date: r.on_date as string, time: null, memo: "사진 분석 결과", created_at: r.created_at as string, readonly: true };
+          const measure = measureView(r.measured as PlantMeasure["measured"] | null);
+          return { ...base, kind: "analysis", greenhouse_id: gh, date: r.on_date as string, time: null, memo: measure.text, measure, created_at: r.created_at as string, readonly: true };
         }),
       },
       {
@@ -451,7 +455,16 @@ export class SupabaseRecords implements RecordsRepository {
       await this.supabase.storage.from(BUCKET).remove([path]); // do not leave a file without a row
       throw new Error("photo record failed");
     }
+    // fire and forget: the record is saved; the measurement fills in an observation later (D79)
+    const photo = { id, path, plant_id: (patch.plant_id as string | null) ?? null, taken_on: String(patch.taken_on) };
+    this.measuring = measurePlantPhoto(this.supabase, this.measureUrl, photo, this.fetchFn).then((status) => {
+      if (status === "done") this.changed();
+      return status;
+    });
   }
+
+  /** The last measurement started by addPhoto (tests wait on it). */
+  measuring: Promise<string> = Promise.resolve("none");
 
   async remove(record: RecordItem) {
     if (record.readonly) throw new RecordError("자동으로 생긴 기록은 여기서 지울 수 없어요");

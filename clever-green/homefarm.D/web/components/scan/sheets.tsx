@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { Greenhouse, Plant, ScanRecord } from "@/lib/scan/contract";
-import { CROPS, cropLabel } from "@/lib/scan/crops";
-import { itemReason, placeLabel, type Choice, type ItemAction } from "@/lib/scan/logic";
+import { cropLabel, type CropChoice } from "@/lib/scan/crops";
+import { itemReason, placeLabel, type Choice, type ItemAction, type PlantPatch } from "@/lib/scan/logic";
 import { takenBackNote } from "@/lib/scan/remove-notes";
 import { getRepository } from "@/lib/scan/repository";
+import { CropPicker, sameCrop } from "./crop-picker";
 import { MarkBadge, PlaceGrid } from "./parts";
 
 export const field = "h-12 w-full rounded-lg border bg-card px-3 text-base";
@@ -39,6 +40,7 @@ export function CheckSheet({
   const [cur, setCur] = useState(startId);
   const [mode, setMode] = useState<null | "link" | "crop" | "place">(null);
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<CropChoice | null>(null);
   const id = cur && queue.includes(cur) ? cur : queue[0];
   const st = rec.items.find((x) => x.item_id === id);
   const it = rec.scan.items.find((x) => x.item_id === id);
@@ -51,6 +53,7 @@ export function CheckSheet({
       setBusy(false);
     }
     setMode(null);
+    setDraft(null);
     const rest = queue.filter((x) => x !== id);
     if (rest.length === 0) onOpenChange(false);
     else setCur(rest[Math.min(queue.indexOf(id), rest.length - 1)]);
@@ -58,6 +61,7 @@ export function CheckSheet({
 
   function later() {
     setMode(null);
+    setDraft(null);
     if (queue.length <= 1) onOpenChange(false);
     else setCur(queue[(queue.indexOf(id) + 1) % queue.length]);
   }
@@ -85,7 +89,7 @@ export function CheckSheet({
               <b className="flex-1 text-base">{itemTitle(rec, id, plants)}</b>
               <MarkBadge mark={st.mark} />
             </div>
-            <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-[15px] text-warn">
+            <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-base text-warn">
               {reason.text}
             </p>
             <div className="grid gap-2">
@@ -107,12 +111,11 @@ export function CheckSheet({
             </div>
             {reason.choices.includes("not_plant") && <p className="text-[13px] text-muted-foreground">식물 아님: {takenBackNote(getRepository().mode)}</p>}
             {mode === "crop" && (
-              <div role="group" aria-label="작물" className="grid grid-cols-2 gap-2">
-                {CROPS.map((c) => (
-                  <Button key={c.id} variant="outline" className="h-12 text-base" disabled={busy} onClick={() => act({ kind: "crop", crop: c.id })}>
-                    {c.label}
-                  </Button>
-                ))}
+              <div className="space-y-2">
+                <CropPicker key={id} value={st.crop} onChange={setDraft} disabled={busy} />
+                <Button size="lg" className="h-12 w-full text-base" disabled={busy || !draft} onClick={() => draft && act({ kind: "crop", crop: draft })}>
+                  이 작물로 저장
+                </Button>
               </div>
             )}
             {mode === "link" && (
@@ -172,7 +175,8 @@ export function EditSheet({
   const bound = plant ?? plants.find((p) => p.plant_id === st?.plant_id);
   const start = {
     name: bound?.name ?? "",
-    crop: (st ? st.crop : bound?.crop) ?? "",
+    crop: (st ? st.crop : bound?.crop) ?? null,
+    status: bound?.plant_status ?? "",
     cultivar: bound?.cultivar_name ?? "",
     row: st?.row ?? bound?.row ?? null,
     slot: st?.slot ?? bound?.slot ?? null,
@@ -197,16 +201,18 @@ export function EditSheet({
       if (rec && st && itemId) {
         const a: ItemAction[] = [];
         if (f.link !== start.link && f.link) a.push({ kind: "link", plantId: f.link });
-        if (f.crop && f.crop !== start.crop) a.push({ kind: "crop", crop: f.crop });
+        if (f.crop && !sameCrop(f.crop, start.crop)) a.push({ kind: "crop", crop: f.crop });
+        if (f.status !== start.status) a.push({ kind: "status", value: f.status });
         if (f.name.trim() && f.name !== start.name) a.push({ kind: "name", name: f.name.trim() });
         if (f.cultivar !== start.cultivar) a.push({ kind: "cultivar", value: f.cultivar });
         if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
           a.push({ kind: "place", row: f.row, slot: f.slot });
         for (const x of a) await r.applyOwnerAction(rec.scan_id, itemId, x);
       } else if (bound) {
-        const patch: { name?: string; crop?: string; cultivar_name?: string } = {};
+        const patch: PlantPatch = {};
         if (f.name.trim() && f.name !== start.name) patch.name = f.name.trim();
-        if (f.crop && f.crop !== start.crop) patch.crop = f.crop;
+        if (f.crop && !sameCrop(f.crop, start.crop)) patch.crop = f.crop;
+        if (f.status !== start.status) patch.plant_status = f.status;
         if (f.cultivar !== start.cultivar) patch.cultivar_name = f.cultivar;
         if (Object.keys(patch).length) await r.updatePlant(bound.plant_id, patch);
         if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
@@ -230,16 +236,15 @@ export function EditSheet({
             이름
             <input className={field} value={f.name} placeholder="등록하면 자동으로 붙어요" onChange={(e) => setF({ ...f, name: e.target.value })} />
           </label>
+          <div className="text-sm text-muted-foreground">
+            작물 · 지금 {cropLabel(f.crop)}
+            <div className="mt-1">
+              <CropPicker value={f.crop} onChange={(crop) => setF({ ...f, crop })} disabled={busy} />
+            </div>
+          </div>
           <label className="block text-sm text-muted-foreground">
-            작물
-            <select className={field} value={f.crop} onChange={(e) => setF({ ...f, crop: e.target.value })}>
-              {!f.crop && <option value="">종류 확인 필요</option>}
-              {CROPS.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+            상태 (선택)
+            <input className={field} value={f.status} placeholder="예: 새 잎 나는 중" maxLength={100} onChange={(e) => setF({ ...f, status: e.target.value })} />
           </label>
           <label className="block text-sm text-muted-foreground">
             품종 이름 (선택)

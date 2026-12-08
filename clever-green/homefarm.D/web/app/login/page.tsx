@@ -23,7 +23,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       }}
     >
       <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold">{APP_NAME}</h1>
+        <h1 className="text-2xl font-semibold">{APP_NAME}</h1>
         <p className="text-muted-foreground">식물 사진과 기록으로 상태를 살피고 돌봄을 도와요.</p>
       </div>
       {message && (

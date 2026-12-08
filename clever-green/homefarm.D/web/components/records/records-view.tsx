@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { dayMarks, filterRecords, groupTimeline, NO_FILTER, recordText, sortDay, type Filter } from "@/lib/records/calendar";
 import { addDays, dateLabel, daysBetween, localDate, monthEnd, monthOf, monthStart, shiftMonth } from "@/lib/records/dates";
 import { waterLog } from "@/lib/records/memory";
+import type { MeasureView } from "@/lib/records/measure";
 import { KIND_LABEL, MARK_OF, MARKS, type Mark, type RecordItem } from "@/lib/records/types";
 import { dueFor, PROVISIONAL_LABEL, upcoming } from "@/lib/records/watering";
 import type { Greenhouse, Plant } from "@/lib/scan/contract";
-import { CROPS } from "@/lib/scan/crops";
+import { usesAlocasiaProfile } from "@/lib/scan/crops";
 import { cn } from "@/lib/utils";
 import { CalendarGrid } from "./calendar-grid";
 import { RecordSheet, WaterTodaySheet } from "./record-sheet";
@@ -19,9 +20,10 @@ import { useLastWaterings, usePhotoUrls, useRangeRecords, useRecordsContext, use
 
 /** Which view was open last, per device. */
 const VIEW_KEY = "clever-green-records-view";
-const CROP_IDS = CROPS.map((c) => c.id);
+// watering knows only the alocasia profile; every other crop gets a due date from its own interval (D83 choice 3)
+const CROP_IDS = ["alocasia", "none"];
 const ICON = Object.fromEntries(MARKS.map((m) => [m.id, m.icon])) as Record<Mark, (typeof MARKS)[number]["icon"]>;
-const chip = "inline-flex min-h-11 items-center gap-1 rounded-full border bg-card px-3.5 text-[15px] font-semibold aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground";
+const chip = "inline-flex min-h-11 items-center gap-1 rounded-lg border bg-card px-3 text-sm font-medium transition-colors aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground";
 
 type View = "calendar" | "list";
 
@@ -92,7 +94,7 @@ function Records({
     );
     const recs = shown.map((p) => {
       const last = lastWater[p.plant_id] ?? null;
-      return { p, last, rec: dueFor({ crop: p.crop, ...care[p.plant_id], water_log: waterLog(loaded, p.plant_id), last_watered: last }, today, CROP_IDS) };
+      return { p, last, rec: dueFor({ crop: usesAlocasiaProfile(p.crop) ? "alocasia" : "none", ...care[p.plant_id], water_log: waterLog(loaded, p.plant_id), last_watered: last }, today, CROP_IDS) };
     });
     return {
       due: upcoming(recs.map((r) => r.rec.next_water), first.slice(0, 7), today),
@@ -149,24 +151,9 @@ function Records({
 
   return (
     <div className="space-y-3 pb-24">
-      <div className="flex items-center gap-2">
-        <div role="group" aria-label="보기" className="grid flex-1 grid-cols-2 rounded-xl border bg-card p-1">
-          {(["calendar", "list"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              className="min-h-10 rounded-lg text-[15px] font-semibold text-muted-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-              onClick={() => chooseView(v)}
-            >
-              {v === "calendar" ? "달력" : "목록"}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="space-y-2">
-        <div role="group" aria-label="거르기" className="flex flex-wrap gap-2">
+        <div className="flex items-start gap-2">
+          <div role="group" aria-label="거르기" className="flex flex-1 flex-wrap gap-2">
           <button type="button" aria-pressed={!filtered} className={chip} onClick={() => (setFilter(NO_FILTER), setPanel(null))}>
             전체
           </button>
@@ -181,6 +168,20 @@ function Records({
           <button type="button" aria-expanded={panel === "kind"} className={chip} onClick={() => setPanel(panel === "kind" ? null : "kind")}>
             종류{filter.marks.length ? ` ${filter.marks.length}` : ""}
           </button>
+          </div>
+          <div role="group" aria-label="보기" className="grid w-36 shrink-0 grid-cols-2 rounded-lg border bg-card p-1">
+            {(["calendar", "list"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                className="min-h-11 rounded-md text-sm font-medium text-muted-foreground transition-colors aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+                onClick={() => chooseView(v)}
+              >
+                {v === "calendar" ? "달력" : "목록"}
+              </button>
+            ))}
+          </div>
         </div>
         {panel && (
           <div role="group" aria-label={panel === "plant" ? "식물 고르기" : panel === "kind" ? "종류 고르기" : "온실 고르기"} className="flex flex-wrap gap-2 rounded-xl border bg-card p-2">
@@ -218,7 +219,7 @@ function Records({
               ...filter.marks.map((id) => ["marks", id, MARKS.find((m) => m.id === id)!.label] as const),
             ].map(([key, id, label]) => (
               <li key={`${key}-${id}`}>
-                <button type="button" aria-label={`${label} 거르기 끄기`} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-accent px-3 text-sm font-semibold text-accent-foreground" onClick={() => toggle(key, id)}>
+                <button type="button" aria-label={`${label} 거르기 끄기`} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-accent px-3 text-sm font-medium text-accent-foreground" onClick={() => toggle(key, id)}>
                   {label}
                   <XIcon aria-hidden className="size-4" />
                 </button>
@@ -362,6 +363,24 @@ function TimelineList({
   );
 }
 
+/** One measurement: size badge, cm and leaf count, leaf colour (as the homefarm.C plant card shows them). */
+export function MeasureLine({ m }: { m: MeasureView }) {
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
+      <span className={cn("rounded-full px-2 py-0.5 text-[13px] font-semibold", m.found ? "bg-info-soft text-info" : "bg-warn-soft text-warn")}>{m.size}</span>
+      <span className="break-words">{m.text}</span>
+      {m.colour && (
+        <span className="inline-flex items-center gap-1">
+          · 잎 색
+          <span aria-hidden className="inline-block size-3 rounded-[3px] border" style={{ background: `rgb(${m.colour.join(",")})` }} />
+          <span className="sr-only">RGB {m.colour.join(", ")}</span>
+        </span>
+      )}
+      {m.stage && <span>· {m.stage}</span>}
+    </span>
+  );
+}
+
 function RecordRow({
   r,
   plantOf,
@@ -380,7 +399,7 @@ function RecordRow({
   const text = r.kind === "scan" ? r.memo.replace(/^스캔: /, "") : recordText(r);
   const body = (
     <>
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[13px] font-semibold">
+      <span className="inline-flex w-22 shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[13px] font-semibold">
         <Icon aria-hidden className="size-3.5" />
         {KIND_LABEL[r.kind]}
       </span>
@@ -389,8 +408,12 @@ function RecordRow({
           {[greenhouseName, who].filter(Boolean).join(" · ") || "온실 전체"}
           {r.time && <span className="ml-1.5 text-sm font-normal text-muted-foreground">{r.time}</span>}
         </span>
-        {text && <span className="block text-sm break-words text-muted-foreground">{text}</span>}
-        {r.readonly && <span className="block text-[13px] text-muted-foreground">{r.href ? "자동으로 남은 기록 · 눌러서 스캔 보기" : "자동으로 남은 기록"}</span>}
+        {r.measure ? <MeasureLine m={r.measure} /> : text && <span className="block text-sm break-words text-muted-foreground">{text}</span>}
+        {r.readonly && (
+          <span className="block text-[13px] text-muted-foreground">
+            {r.href ? "자동으로 남은 기록 · 눌러서 스캔 보기" : r.measure ? "사진에서 잰 제안 값 · 자동으로 남은 기록" : "자동으로 남은 기록"}
+          </span>
+        )}
       </span>
       {r.kind === "photo" &&
         (photoUrl ? (

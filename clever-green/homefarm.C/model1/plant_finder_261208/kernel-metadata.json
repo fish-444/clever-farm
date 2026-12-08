@@ -1,0 +1,20 @@
+{
+ "id": "dolgfish/hfc-plant-finder-v1-261208",
+ "title": "hfc-plant-finder-v1-261208",
+ "code_file": "train_plant_finder_v1.ipynb",
+ "language": "python",
+ "kernel_type": "notebook",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_internet": true,
+ "machine_shape": "NvidiaTeslaT4",
+ "dataset_sources": [
+  "dolgfish/hfc-plant-det-v1-canopy-261208",
+  "dolgfish/hfc-fd-canopy-v14-261123"
+ ],
+ "kernel_sources": [
+  "dolgfish/hfc-fd-canopy-cv-261123",
+  "dolgfish/hfc-fd-canopy-final-261123"
+ ],
+ "competition_sources": []
+}

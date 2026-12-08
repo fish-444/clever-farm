@@ -46,8 +46,8 @@
     "sam": {
       "model_name": "SAM 2.1 hiera base+ (public, untuned)",
       "public_untuned": true,
-      "repository": "../Tomato 3D phenotyping analysis/build/sam_trial_20260919/vendor/sam2",
-      "runtime": "../Tomato 3D phenotyping analysis/build/sam_trial_20260919/runtime",
+      "repository": "../../../Tomato 3D phenotyping analysis/build/sam_trial_20260919/vendor/sam2",
+      "runtime": "../../../Tomato 3D phenotyping analysis/build/sam_trial_20260919/runtime",
       "checkpoint": "models/sam2.1_hiera_base_plus.pt",
       "checkpoint_sha256": "a2345aede8715ab1d5d31b4a509fb160c5a4af1970f199d9054ccfb746c004c5",
       "model_config": "configs/sam2.1/sam2.1_hiera_b+.yaml",
@@ -59,9 +59,9 @@
       "_note": "repository/runtime: the sam2 code already vendored in Tomato 3D (read only). checkpoint: downloaded 2026-11-23 from dl.fbaipublicfiles.com/segment_anything_2/092824/. threads 4 and max_side_px 1536 follow Tomato 3D (sam2 config, engine.GRID_MAX). auto_generator_args: other values are the sam2 library defaults."
     },
     "h2_tomato": {
-      "m1_weights": "../Tomato 3D phenotyping analysis/build/p1_leafinst_20261020_01/kaggle_out_M1/M1_s0_best.pt",
+      "m1_weights": "../../../Tomato 3D phenotyping analysis/build/p1_leafinst_20261020_01/kaggle_out_M1/M1_s0_best.pt",
       "m1_sha256": "43e78232378092b03bd9118c7c331af845329fcec09b259f275c41f16e84bd3f",
-      "sam_checkpoint": "../Tomato 3D phenotyping analysis/build/leaflets5_20260929/sam2.1_hiera_tiny_leaflet_v5_4plants.pt",
+      "sam_checkpoint": "../../../Tomato 3D phenotyping analysis/build/leaflets5_20260929/sam2.1_hiera_tiny_leaflet_v5_4plants.pt",
       "sam_sha256": "161b9c6caaf3a8a31df43e5f1aecc672f02409d2ff4b161515d7cd25bd02e73d",
       "sam_model_config": "configs/sam2.1/sam2.1_hiera_t.yaml",
       "constants": {

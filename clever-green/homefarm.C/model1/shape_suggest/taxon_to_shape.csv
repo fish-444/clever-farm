@@ -1,0 +1,66 @@
+taxon,rank,inat_taxon_id,shape_key,crop_group,note
+Alocasia,genus,69234,broad_leaf,foliage,already pulled (hfc-inat-foliage-261206)
+Colocasia,genus,122839,broad_leaf,foliage,already pulled
+Xanthosoma,genus,141449,broad_leaf,foliage,already pulled
+Caladium,genus,141506,broad_leaf,foliage,already pulled
+Anthurium,genus,49181,broad_leaf,foliage,already pulled; mostly wild photos
+Monstera,genus,122522,broad_leaf,foliage,already pulled; climbs in the wild - CHECK
+Aglaonema,genus,141512,broad_leaf,foliage,already pulled
+Dieffenbachia,genus,147272,broad_leaf,foliage,already pulled
+Spathiphyllum,genus,206271,broad_leaf,foliage,already pulled; flowers but kept as foliage - CHECK
+Zamioculcas,genus,367278,broad_leaf,foliage,already pulled; upright leaf stems - CHECK (broad_leaf or sword_upright?)
+Ficus elastica,species,126507,broad_leaf,foliage,already pulled; trees outdoors - CHECK
+Ficus lyrata,species,201458,broad_leaf,foliage,already pulled
+Goeppertia,genus,846898,broad_leaf,foliage,already pulled
+Calathea,genus,68039,broad_leaf,foliage,already pulled
+Pilea peperomioides,species,125439,broad_leaf,foliage,already pulled; only 62 photos
+Philodendron,genus,69807,broad_leaf,foliage,already pulled; genus holds both climbers and self-heading types - CHECK (split by species?)
+Syngonium,genus,143209,broad_leaf,foliage,already pulled; young pots upright and climbs later - CHECK
+Peperomia,genus,123622,broad_leaf,foliage,already pulled; small compact; mostly wild - CHECK
+Epipremnum,genus,69226,vine,foliage,already pulled
+Chlorophytum comosum,species,322492,,foliage,already pulled; arching grass-like rosette fits no foliage shape - OPEN (grass_blade is leafy_veg)
+Dracaena trifasciata,species,67710,sword_upright,succulent,"new; iNaturalist files it as Sansevieria trifasciata (67710), so it is NOT inside the pulled Dracaena genus"
+Dracaena,genus,124826,palm_tree,foliage,already pulled; other Dracaena species (cane / marginata) look like small trees - CHECK
+Hedera,genus,55883,vine,foliage,new
+Scindapsus,genus,142329,vine,foliage,new
+Tradescantia zebrina,species,169883,vine,foliage,new; trailing - CHECK
+Nephrolepis,genus,48234,fern,foliage,new
+Adiantum,genus,48436,fern,foliage,new
+Asplenium nidus,species,84356,fern,foliage,new; bird's-nest fern has undivided leaves - CHECK
+Chamaedorea,genus,141388,palm_tree,foliage,new
+Dypsis lutescens,species,276548,palm_tree,foliage,new; iNaturalist name Chrysalidocarpus lutescens (276548)
+Rhapis excelsa,species,283915,palm_tree,foliage,new
+Lactuca sativa,species,122976,rosette,leafy_veg,new (species only; wild Lactuca would add weeds)
+Spinacia oleracea,species,84092,rosette,leafy_veg,new
+Ocimum basilicum,species,61398,upright_herb,leafy_veg,new
+Salvia rosmarinus,species,636795,upright_herb,leafy_veg,new
+Mentha,genus,54570,upright_herb,leafy_veg,new; mostly wild - CHECK
+Petroselinum crispum,species,78465,upright_herb,leafy_veg,new
+Allium schoenoprasum,species,59254,grass_blade,leafy_veg,new
+Allium fistulosum,species,126225,grass_blade,leafy_veg,new
+Cymbopogon citratus,species,123728,grass_blade,leafy_veg,new
+Solanum lycopersicum,species,51737,bush_fruit,fruit_veg,new
+Capsicum annuum,species,48514,bush_fruit,fruit_veg,new
+Solanum melongena,species,63190,bush_fruit,fruit_veg,new
+Fragaria × ananassa,species,55366,low_runner,fruit_veg,new (garden strawberry only; wild Fragaria left out)
+Cucumis sativus,species,54919,vine_trellis,fruit_veg,new
+Pisum sativum,species,54522,vine_trellis,fruit_veg,new
+Echeveria,genus,153990,compact_rosette,succulent,new
+Haworthiopsis,genus,576771,compact_rosette,succulent,new
+Sempervivum,genus,62379,compact_rosette,succulent,new
+Mammillaria,genus,68192,cactus,succulent,new; many wild photos - CHECK
+Gymnocalycium,genus,348212,cactus,succulent,new
+Astrophytum,genus,135453,cactus,succulent,new
+Aloe vera,species,126882,sword_upright,succulent,new
+Curio rowleyanus,species,943005,trailing_succulent,succulent,new
+Sedum morganianum,species,276072,trailing_succulent,succulent,new
+Ceropegia woodii,species,418734,trailing_succulent,succulent,new
+Phalaenopsis,genus,140477,orchid_stalk,flower,new
+Pelargonium,genus,72281,bushy_bloom,flower,new
+Begonia,genus,126405,bushy_bloom,flower,new; many Begonia are foliage plants - CHECK
+Tulipa,genus,55800,bulb_single,flower,new; garden beds and wild - CHECK
+Hyacinthus orientalis,species,126637,bulb_single,flower,new
+Hippeastrum,genus,51833,bulb_single,flower,new
+Leucobryum,genus,122659,moss_mat,other,new; almost all wild forest photos (cultivated: very few) - CHECK
+Hypnum,genus,124458,moss_mat,other,new; almost all wild forest photos (cultivated: very few) - CHECK
+(none),,,bonsai,other,"NO LABELS: bonsai is a growing style, not a taxon"

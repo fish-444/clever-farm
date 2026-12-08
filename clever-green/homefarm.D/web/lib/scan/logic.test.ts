@@ -3,7 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import fixtureJson from "../../../mockup/demo/shelf_scan_fixture.json";
 import type { Plant, ShelfScanFixture } from "./contract";
-import { CROPS, cropLabel } from "./crops";
+import { chooseCrop, cropLabel } from "./crops";
+
+const TOMATO = chooseCrop("fruit_veg", "토마토");
+const ALOCASIA = chooseCrop("foliage", "알로카시아");
 import { FixtureRepository } from "./fixture-repository";
 import {
   applyScan,
@@ -90,8 +93,8 @@ describe("no crop classifier (crop_type other, crop_prob null)", () => {
     expect(known.length).toBeGreaterThan(0);
     for (const st of known) {
       const was = plant(a.state, st.plant_id!)!;
-      expect(st.crop).toBe(was.crop);
-      expect(plant(state, st.plant_id!)!.crop).toBe(was.crop);
+      expect(st.crop).toEqual(was.crop);
+      expect(plant(state, st.plant_id!)!.crop).toEqual(was.crop);
     }
     // same_plant + auto stays auto: the crop question is not asked again
     const stOf = (id: string) => rec.items.find((x) => x.item_id === id)!;
@@ -114,15 +117,15 @@ describe("no crop classifier (crop_type other, crop_prob null)", () => {
     expect(itemReason(state.plants, it, st).text).toContain("같은지");
   });
 
-  it("picking 기타 관엽식물 saves and shows that crop", () => {
+  it("picking only a group (관엽식물, no name) saves it and names the plant after the group", () => {
     const { state, scanId } = applyScan(initialState(fixture), GH, engineLike(fixture.scans[0]), T0);
     const id = state.scans[0].items.find((st) => st.is_new)!.item_id;
-    const s = ownerAction(state, scanId, id, { kind: "crop", crop: "foliage_other" }, T1);
+    const foliage = chooseCrop("foliage", null);
+    const s = ownerAction(state, scanId, id, { kind: "crop", crop: foliage }, T1);
     const st = s.scans[0].items.find((x) => x.item_id === id)!;
-    expect(st.crop).toBe("foliage_other");
-    expect(plant(s, st.plant_id!)).toMatchObject({ crop: "foliage_other", name: "관엽식물 1", registered_by: "owner" });
-    expect(cropLabel("foliage_other")).toBe("기타 관엽식물");
-    expect(CROPS.map((c) => c.id).slice(0, 2)).toEqual(["alocasia", "foliage_other"]);
+    expect(st.crop).toEqual(foliage);
+    expect(plant(s, st.plant_id!)).toMatchObject({ crop: { group: "foliage", shape: "broad_leaf" }, name: "관엽식물 1", registered_by: "owner" });
+    expect(cropLabel(foliage)).toBe("관엽식물");
   });
 });
 
@@ -137,9 +140,9 @@ describe("owner actions", () => {
 
   it("crop choice registers an 'other' item with that crop", () => {
     const { state, scanId } = scan1();
-    const s = ownerAction(state, scanId, "6", { kind: "crop", crop: "tomato" }, T1);
-    expect(plant(s, "pl-scan-001-6")).toMatchObject({ crop: "tomato", name: "토마토 1", registered_by: "owner" });
-    expect(s.actions.some((a) => a.field === "crop" && a.old === null && a.new === "tomato")).toBe(true);
+    const s = ownerAction(state, scanId, "6", { kind: "crop", crop: TOMATO }, T1);
+    expect(plant(s, "pl-scan-001-6")).toMatchObject({ crop: TOMATO, name: "토마토 1", registered_by: "owner", plant_status: null });
+    expect(s.actions.some((a) => a.field === "crop" && a.old === null && a.new === TOMATO)).toBe(true);
   });
 
   it("not_plant takes back the plant this item created and marks the item excluded", () => {
@@ -166,7 +169,7 @@ describe("owner actions", () => {
     const { state, scanId } = scan1();
     let s = ownerAction(state, scanId, "4", { kind: "name", name: "큰 잎" }, T1);
     s = ownerAction(s, scanId, "4", { kind: "cultivar", value: "Frydek" }, T1);
-    expect(plant(s, "pl-scan-001-4")).toMatchObject({ name: "큰 잎", cultivar_name: "Frydek", crop: "alocasia" });
+    expect(plant(s, "pl-scan-001-4")).toMatchObject({ name: "큰 잎", cultivar_name: "Frydek", crop: ALOCASIA });
     s = ownerAction(s, scanId, "8", { kind: "link", plantId: "p2" }, T1);
     expect(plant(s, "pl-scan-001-8")).toBeUndefined();
     expect(plant(s, "p2")).toMatchObject({ row: 2, slot: 1, name: "알로카시아 2" });
@@ -182,7 +185,7 @@ describe("undo", () => {
     const before = initialState(fixture);
     const { state, scanId } = applyScan(before, GH, fixture.scans[0], T0);
     let s = ownerAction(state, scanId, "3", { kind: "place", row: 3, slot: 1 }, T1);
-    s = ownerAction(s, scanId, "6", { kind: "crop", crop: "lettuce" }, T1);
+    s = ownerAction(s, scanId, "6", { kind: "crop", crop: chooseCrop("leafy_veg", "상추") }, T1);
     const n = s.actions.length;
     s = undoScan(s, scanId, T1);
     expect(byId(s.plants)).toEqual(byId(before.plants));
@@ -238,10 +241,11 @@ describe("auto names", () => {
   it("picks the next free number and skips numbers of archived plants", () => {
     const base = initialState(fixture).plants;
     const archived = { ...base[0], plant_id: "x", name: "알로카시아 3", status: "archived" as const };
-    expect(autoName(base, GH, "alocasia")).toBe("알로카시아 3");
-    expect(autoName([...base, archived], GH, "alocasia")).toBe("알로카시아 4");
-    expect(autoName(base, GH, "tomato")).toBe("토마토 1");
-    expect(autoName(base, "gh-c", "alocasia")).toBe("알로카시아 1");
+    expect(autoName(base, GH, ALOCASIA)).toBe("알로카시아 3");
+    expect(autoName([...base, archived], GH, ALOCASIA)).toBe("알로카시아 4");
+    expect(autoName(base, GH, TOMATO)).toBe("토마토 1");
+    expect(autoName(base, "gh-c", ALOCASIA)).toBe("알로카시아 1");
+    expect(autoName(base, GH, chooseCrop("succulent", null))).toBe("다육·선인장 1");
   });
 });
 

@@ -30,6 +30,28 @@ for _p in (MODEL2, REPO, APP):
 from raw_extract import measures as M  # noqa: E402
 
 SCHEMA = MODEL2 / "raw_extract.schema.json"
+_REFINE_CFG = json.loads((MODEL2 / "mask_refine" / "refine_config.json").read_text(encoding="utf-8"))
+MODEL2_REFINE = _REFINE_CFG["model2_default"]
+
+
+def refined_masks(predictor, rgb, leaves) -> list:
+    """Owner setting (refine_config.json model2_default): SAM steps 1-2-3, dense CRF, step 4. -> [(mask, step-1 SAM
+    score)] like SamLeafMasker.masks; the overlap rule (step 5, score) stays with the caller as before."""
+    import torch
+    from mask_refine import refine
+    s = MODEL2_REFINE
+    H, W = rgb.shape[:2]
+    boxes = [(b["x1"], b["y1"], b["x2"], b["y2"]) for b in leaves]
+    bnds = [refine.box_bounds(b, H, W) for b in boxes]
+    key = (s["neg"], s["band"][0], s["band"][1], s["k"])
+    with torch.inference_mode():
+        predictor.set_image(rgb)
+        rs = refine.run_type(predictor, boxes, H, W, negs=(s["neg"],), bands_k=((tuple(s["band"]), s["k"]),),
+                             seed=_REFINE_CFG["band_seed"], keep_prob=True)
+    masks = refine.crf_masks(rgb, [r["p123"][key] for r in rs], bnds, _REFINE_CFG["crf"]["params"][s["crf"]],
+                             _REFINE_CFG["crf"]["guard_prob"])
+    masks = [refine.fill_small_holes(m, b, _REFINE_CFG["hole_fill_max_px"]["value"]) for m, b in zip(masks, bnds)]
+    return [(m, r["score1"]) for m, r in zip(masks, rs)]
 K2_WEIGHTS = Path("C:/homefarm_data/homefarm_c_work/petiole_kp/output/out/weights/final.pt")   # owner O4: used in place, unregistered
 G4_WEIGHTS = Path("C:/homefarm_data/homefarm_c_work/organ_g4r3/output/final.pt")   # owner 2026-12-06: petiole line model, used in place, unregistered
 G4_LONG_SIDE = 1024                                                                  # as scored in runs/261201_organ_g4r3/CONTRACT.md
@@ -353,7 +375,13 @@ def extract(path, models: Models, tier: str = "core", not_alocasia: bool = False
     camera.update({k: (v if v is not None else wrapped_null("not_in_file", cam_src)) for k, v in exif.items()})
     camera.update({k: wrapped_null("no_calibration") for k in ("intrinsics", "rotation", "lens_correction", "camera_pose", "reference_object_size")})
     switches = {k: os.environ.get(k, d) for k, d in (("FARM_RAW_EXTRACT", "off"), ("FARM_RAW_EXTRACT_TIER", "core"), ("FARM_ENGINE", ""),
-                                                     ("FARM_LEAF_MASK", ""), ("FARM_ORGAN", ""), ("FARM_LEAF_DUP_RULE", "off"))}
+                                                     ("FARM_LEAF_MASK", ""), ("FARM_ORGAN", ""), ("FARM_LEAF_DUP_RULE", "off"),
+                                                     ("FARM_MASK_REFINE", "inbox" if os.environ.get("KAGGLE_KERNEL_RUN_TYPE") else "off"))}
+    # owner 2026-12-08: in-box refinement + CRF for the individual-plant leaf masks, on by default only on Kaggle for now
+    # (SimpleCRF builds there; not on this PC). Elsewhere default off; an explicit FARM_MASK_REFINE wins. App and model1: off.
+    switches["mask_refine"] = "off" if switches["FARM_MASK_REFINE"].strip().lower() == "off" else "inbox"
+    switches["mask_refine_setting"] = (MODEL2_REFINE["label"] + " (owner decision 2026-12-08)" if switches["mask_refine"] == "inbox"
+                                       else "off: existing SAM box masks")
     switches.update({f"owner.{k}": f"{v} (owner decision 2026-12-06)" if v == PLACEHOLDER[k] else f"{v} (variant run, not the owner's value)"
                      for k, v in ph.items() if k in OWNER_CHOSEN})
     switches.update({f"placeholder.{k}": f"{v} (dry-run placeholder, not chosen by owner)" for k, v in ph.items() if k not in OWNER_CHOSEN})
@@ -414,8 +442,12 @@ def extract(path, models: Models, tier: str = "core", not_alocasia: bool = False
                    "native_hw": dinfo["native_hw"], "model_input_hw": dinfo["model_input_hw"], **{k: M.r(v, 4) for k, v in pstats.items()}}
 
     # ---- leaf masks (existing SAM path + existing overlap rule) ----
-    with clock("sam"):
-        found_masks = models.sam.masks(rgb, [(b["x1"], b["y1"], b["x2"], b["y2"]) for b in leaves]) if leaves else []
+    if switches["mask_refine"] == "inbox" and leaves:
+        with clock("sam"):
+            found_masks = refined_masks(models.sam.predictor, rgb, leaves)
+    else:
+        with clock("sam"):
+            found_masks = models.sam.masks(rgb, [(b["x1"], b["y1"], b["x2"], b["y2"]) for b in leaves]) if leaves else []
     with clock("overlap_rule"):
         mask_list, moved = ld.resolve_overlaps([m for m, _ in found_masks], [b["conf"] for b in leaves]) if leaves else ([], [])
     stage, stage_why = models.pa._stage_detector()

@@ -140,7 +140,7 @@ export function recommend(plant: WaterPlant, today: string, profile: WaterProfil
 /**
  * recommend() as the screens use it: crops with a profile (alocasia; unknown crops count as alocasia like the
  * old app) get the profile and the "잠정 프로필" prefix. A crop without a profile (tomato and the other crops
- * in crops.json) gets a due date only from an owner-entered interval: no interval is made up for it.
+ * the owner registers) gets a due date only from an owner-entered interval: no interval is made up for it.
  */
 export function dueFor(plant: WaterPlant, today: string, knownCrops: string[], profile: WaterProfile = DEFAULT_PROFILE): Recommendation {
   const crop = typeof plant.crop === "string" && knownCrops.includes(plant.crop) ? plant.crop : "alocasia";

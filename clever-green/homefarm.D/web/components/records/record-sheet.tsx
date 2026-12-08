@@ -14,7 +14,7 @@ import type { Greenhouse, Plant } from "@/lib/scan/contract";
 import { cn } from "@/lib/utils";
 
 const SAVE_FAILED = "저장하지 못했어요 — 다시 시도";
-const chip = "min-h-11 rounded-full border px-3.5 text-[15px] font-semibold aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground";
+const chip = "min-h-11 rounded-full border px-3.5 text-base font-semibold aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-accent-foreground";
 
 function PlantChips({
   plants,

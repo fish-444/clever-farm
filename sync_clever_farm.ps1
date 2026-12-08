@@ -10,10 +10,10 @@ $ErrorActionPreference = "Stop"
 $repo = $PSScriptRoot
 
 $map = [ordered]@{
-    "homefarm.A" = "clever-garden\homefarm.A"
-    "homefarm B" = "clever-garden\homefarm B"
-    "homefarm.C" = "clever-green\homefarm.C"
-    "homefarm.D" = "clever-green\homefarm.D"
+    "clever-garden\homefarm.A" = "clever-garden\homefarm.A"
+    "clever-garden\homefarm B" = "clever-garden\homefarm B"
+    "clever-green\homefarm.C" = "clever-green\homefarm.C"
+    "clever-green\homefarm.D" = "clever-green\homefarm.D"
 }
 # Directory names that hold data, build output or caches (matched at any depth).
 $xd = @("data", "runs", "models", "_ref", "app_data", "results", "logs", "slprj",

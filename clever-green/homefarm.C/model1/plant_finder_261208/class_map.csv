@@ -1,0 +1,4 @@
+original_id,original_name,boxes,new_name
+0,Plant-detection-model,0,(dropped: empty parent)
+1,Healthy,586,canopy
+2,Wilted,675,canopy

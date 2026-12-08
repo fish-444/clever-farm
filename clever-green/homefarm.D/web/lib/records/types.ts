@@ -1,5 +1,6 @@
 // Records of the 기록 tab. One RecordItem is what the owner sees as one record, also when it covers several
 // plants: in the database that is one row per plant with a shared group_id (decision D66).
+import type { MeasureView } from "./measure";
 import { FlaskConicalIcon, CameraIcon, DropletIcon, MessageSquareIcon, ScanLineIcon, ShovelIcon, type LucideIcon } from "lucide-react";
 
 export type RecordKind = "water" | "fertilizer" | "repot" | "care" | "comment" | "photo" | "scan" | "analysis";
@@ -62,6 +63,8 @@ export interface RecordItem {
   href?: string;
   /** Backend only: plant id ("" = whole greenhouse) -> database row id. */
   rows?: Record<string, string>;
+  /** 분석 only: the measured values to show (homefarm.C per-plant measurement, D79). */
+  measure?: MeasureView;
   /** Set while the record is in the trash (휴지통, D70). */
   deleted_at?: string | null;
 }

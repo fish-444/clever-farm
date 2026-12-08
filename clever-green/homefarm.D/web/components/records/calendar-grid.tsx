@@ -157,14 +157,14 @@ export function CalendarGrid({
                       {+date.slice(8)}
                     </span>
                     {/* text, so today is not told apart by colour alone */}
-                    {isToday && <span className="text-[11px] leading-none font-bold">오늘</span>}
+                    {isToday && <span className="text-[13px] leading-none font-bold">오늘</span>}
                     <span className="flex min-h-3.5 items-center gap-0.5 text-muted-foreground">
                       {shown.map((m) => {
                         if (m === "due") return <DueMark key={m} />;
                         const Icon = ICON[m];
                         return <Icon key={m} aria-hidden className="size-3" />;
                       })}
-                      {more > 0 && <span className="text-[11px] leading-none">+{more}</span>}
+                      {more > 0 && <span className="text-[13px] leading-none">+{more}</span>}
                     </span>
                   </button>
                 </span>

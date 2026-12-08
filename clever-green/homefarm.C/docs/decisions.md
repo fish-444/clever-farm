@@ -1037,3 +1037,69 @@ Phase 0 조사(코드 변경 없음) 뒤 소유자 답. 근거: CPU 실측(2576 
 | 결과 | 24개 = 예전 `a1..a19`(G1 그래프 `runs/261129_organ_g1/graphs/ph0225_whole/b1cfdc2480c5.json` 에 남은 점·너비 그대로) + `a20..a24`(`c6`, `c7_unsure`, `c8`, `c10_unsure`, `c11_unsure`; `model.name` 유지). 10개는 겹침으로 뺐다. 답 파일의 `merge` 칸에 규칙·뺀 선·거리가 있다 |
 | 알려진 점 | `a21`(c7)은 `a16`·`a17` 과, `a23`(c10)은 `a8` 과, `a22`(c8)는 `a12` 와 같은 잎자루 위에 겹쳐 있다(소유자가 숫자와 그림을 보고 고른 기준의 결과). 예전 답의 묶기(`group_id`)·끝까지 보임 칸은 그래프에 모두 null 이었다 |
 | 사본 | 오늘 저장분: `model2/runs/261206_claude_points_shelf/ph0225_whole_saved_2026-12-06T111610Z.json`. 스크립트: 같은 폴더 `merge_ph0225.py` |
+
+## C48 — 개체 측정 주소 `POST /api/v1/measure` (2026-12-07, homefarm D78·D79, `homefarm.D/prompts/CLI_PROMPT_CLEVER_GREEN_WP_P1_PLANT_MEASURE_2026-12-07.md`)
+
+- 결정: 앱에 측정 주소 하나를 더한다. homefarm.D 웹이 식물 사진을 저장한 뒤 `photo_path` 와 로그인 토큰으로 부르고, 앱은 그 사용자 토큰으로 Supabase Storage 에서 사진을 읽어 `_analyze_file`(가운데 포기와 그 잎) 값 중 P1 여덟 칸만 돌려준다. 계약은 `docs/app_api.md` §7.
+- 근거: 소유자가 개체별 측정을 먼저, C 앱 주소를 HTTP 로(D78), 세부는 추천대로(D79) 정함. 앱 상태를 바꾸지 않아야 D 기록(observations)과 C `farm.db` 가 두 벌로 갈라지지 않는다.
+- 지키는 것: `PLANTS`·`save_state`·`farm.db`·사진 폴더·이력은 건드리지 않음(시험으로 확인), `raw_extract`·기관 단계 안 돌림, 잎 마스크 값과 단계별 잎 수는 응답에 없음, v14(`FARM_ENGINE=phone_analysis`)가 아니면 503(데모·Roboflow 로 대신하지 않음), 토큰·경로·사진은 로그에 안 남김.
+- 새 설정: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `FARM_ALLOWED_ORIGINS`(기본 `http://localhost:3000`). 없으면 이 주소만 503, `/api/engine` 의 `measure` 칸에 이유.
+- 코드: `measure.py`(주소), `cg_auth.py`(로그인 확인 — homefarm.D `api/supabase_auth.py` 사본, C·D 를 합칠 때 하나로), `homefarm_ext.register` 에서 등록. `main.py` 는 바꾸지 않음. 브라우저 호출(CORS)은 허용 출처의 `POST` 만; 앱 자체 화면은 같은 출처라 그대로.
+- 시험: `test_measure.py` 8개(가짜 로그인·Storage·모델). 전체 525 통과, 3 실패는 전부터 있던 leafcolor 시험. 그룹화 코드는 안 건드려 `bench_real.py` 는 안 돌림. 실제 사진·실제 Supabase 로는 아직 안 돌림.
+
+## C49 — 개체 사진 분석은 `model2/`, 잎 마스크 박스 안 다듬기 비교 (2026-12-07, `CLI PROMPT ... leaf-mask refinement strictly inside YOLO boxes` rev 2)
+
+- 결정(소유자): 개체별(한 포기) 상태 분석 코드는 `model2/`, 식물장 스캔은 `model1/` 에 둔다. 마스크 다듬기는 `model2/mask_refine/`, 결과는 `model2/runs/261207_inbox_refine/`. 처음 `model1/` 에 만든 것을 옮겼다.
+- 스위치: `FARM_MASK_REFINE=off|inbox`, 기본 `off`(앱 동작 그대로). `raw_extract` 는 `provenance.switches` 에 이 값만 기록하고, 고를 설정이 아직 없어 마스크는 바꾸지 않는다.
+- 비교 결과(대리 지표, 사람 마스크 없음): 한 포기 사진 49장 잎 351개. 가장 좋은 설정도 누수 36.3 → 35.4 %, 대신 색 값이 빠지는 잎(볼록도 < 0.43)이 13 → 25 %. 표와 선택지 A–F 는 `model2/runs/261207_inbox_refine/REPORT.md`. **소유자 결정(2026-12-07): A — `off` 유지.** `inbox` 기본 설정은 정하지 않았고, 코드는 비교용으로 남긴다.
+- 계산: GPU 는 Kaggle T4(이 PC 는 CPU 전용), 박스는 학습에 안 쓴 v14 fold 모델.
+- **추가(2026-12-08) — 마스크 그리기 목록:** 확인 이미지 범주마다 4장씩 사진 20장, 소유자 잎 상자 197개를 그리기 대상으로 정했다(`model2/runs/261207_inbox_refine/mask_todo/`). 기존 `label_page.html` 을 고치지 않고 복사해 쓰며, 자리표시는 SAM 마스크가 아니라 소유자 상자다(특정 설정 쪽으로 끌리지 않게). 답은 `mask_todo/human/` 에 저장되고 `data/` 에는 쓰지 않는다. 생성: `model2/mask_refine/mask_todo.py`.
+- **추가(2026-12-08) — CLI 부록(CRF·형태학·보류 모델):** dense CRF 시험은 건너뜀. 설치된 dense-CRF 패키지가 없고(설치 금지), Kaggle 출력에 SAM 확률 지도가 없음. 선택지 a–f 는 REPORT 9장. 열림/침식은 쓰지 않음(부록 소유자 결정). Reverse attention·PointRend 는 보류이며 설계 메모만 `model2/mask_refine/DEFERRED_SEG_MODEL_NOTE.md` 에 남김(PraNet 계열은 연구용 라이선스, detectron2 는 Apache-2.0).
+- **소유자 결정(2026-12-08): f — CRF 제외.** dense CRF 는 설치·시험하지 않고 `inbox` 설정 후보에도 넣지 않는다.
+- **소유자 결정 변경(2026-12-08): f → a.** Kaggle 커널에서 `SimpleCRF` 를 설치해 dense CRF 를 시험한다(소유자 허락). 단항은 부록대로 SAM 확률 지도: SAM 을 다시 돌려 기준·최선 설정의 로짓을 만든다(d 의 첫째 방법).
+- **CRF 결과(2026-12-08, 커널 v2. v1 은 소유자가 취소).** `SimpleCRF` 0.2.2(GitHub `134ecd12`), 설정 P1–P3, guard 0.7, 원본 s1·최선(1+2+3+4) × 겹침 규칙 3개, 모두 18행. SAM 재실행 일치 IoU 1.0(702/702). CRF 는 단계 5 전 겹침을 4–7 % 에서 0.02 % 로 줄이고 leak·solidity 를 개선했다. 대신 빈 마스크가 3–20 개 생기고 matched 가 최대 0.03 떨어졌다. bleeding 잎은 277–298/351, 사진당 추가 시간 약 1.2–2 s(T4). 숫자는 REPORT §9.1. **설정은 고르지 않았다. 기본값과 CRF 포함 여부는 소유자가 정한다.**
+- **소유자 결정(2026-12-08, 검토 이미지 확인 후): 개체 상태분석 흐름의 잎 마스크 분리에서만 쓴다.** 설정은 최선(1+2+3, neg centres, band 0.3-0.7, k 4) + CRF P1 + 단계 4이고, 겹침은 기존 score 규칙이다. `model2/raw_extract` 에서는 기본 on 이다(`FARM_MASK_REFINE` 미설정 = inbox, `=off` 면 예전 마스크). 앱(phone_analysis)과 model1 은 off 그대로다. 근거: REPORT §9.1 에서 겹침이 거의 사라지고 leak 이 0.354→0.310 으로 줄었다. 대가: 빈 마스크 17개, matched 0.760→0.731, 사진당 약 +1.4 s. 이 PC 에는 SimpleCRF 가 없다(Windows/3.13 wheel 없음, C++ 컴파일러 없음). 그래서 설치 전에는 raw_extract 가 분명한 오류를 내고 멈춘다.
+- **소유자 결정(2026-12-08, 이어서): 일단은 Kaggle 에서만.** `raw_extract` 의 `FARM_MASK_REFINE` 기본값은 Kaggle(`KAGGLE_KERNEL_RUN_TYPE` 있음)이면 inbox, 그 밖(이 PC, 앞으로의 서버)에서는 off 다. 값을 직접 주면 그 값을 따른다. 핸드폰 사용자에게는 영향이 없다: 분석 서버(homefarm.D)에 아직 개체 상태분석이 없다. 서버에 붙일 때 다시 정한다.
+
+## C50 — 사진→3D 모양 제안: BioCLIP 2 + 로지스틱 회귀, 자동 적용 0.5, 서버 (2026-12-08, 소유자 대화)
+
+- 방법 `probe_logreg_bioclip2`, 1위 점수 ≥ 0.5 이면 `auto_shape`, 미만이면 후보 3개를 사용자가 고름. `crop_group` 은 항상 사용자 확인. 실행 위치는 서버.
+- 근거: `model1/data_plan/SHAPE_PHASE0.md` 9절 (소유자 사진 1,016장 top-1 93.6%, 0.5 기준 84% 자동·그중 1.5% 틀림). 이름표 확인 359장 중 틀림 0.
+- 상위 기록: `홈팜/docs/90_결정기록.md` D-012.
+- 2026-12-08 추가: 소유자 지시로 앞으로 야생(자연) 사진은 학습·평가에서 제외. 위 숫자는 야생 포함 학습 기준이라 재배 사진만으로 다시 확인 중(`hfc-shape-export-261208` v2).
+- 2026-12-08 추가: 소유자 지시로 앞으로 야생(자연) 사진은 학습·평가에서 제외. 위 숫자는 야생 포함 학습 기준이라 재배 사진만으로 다시 확인 중(`hfc-shape-export-261208` v2).
+
+## C51 — plant finder → 모양 제안 → 모양별 측정 모델 (2026-12-08, 소유자 대화, 아직 시작 안 함)
+
+- 흐름: 새 YOLO plant finder 가 식물마다 상자 → 상자별 BioCLIP 2 + 로지스틱 모양 제안(C50) → 확정된 모양 + 사용자가 확인한 crop_group 으로 측정 모델 하나를 골라 그 상자 안에서만 실행. 처음엔 broad_leaf → 지금 canopy·잎 모델. 모델이 없는 모양은 측정 안 함("측정 준비 중"). 측정 모델은 필요할 때 불러옴.
+- 기존 canopy 모델은 측정용으로 그대로 둔다(plant finder 로 바꾸지 않음) → plant finder 에는 알로카시아 정확도 유지 조건을 두지 않음.
+- Y-1: Open Images Houseplant 상자를 canopy 와 한 클래스로 합침. 상자가 식물 한 개체 전체인지 다른 에이전트가 먼저 확인(`model1/data_plan/BOX_CHECK_BRIEF_OI_HOUSEPLANT.md`), 그렇다면 바로 진행(약간의 오차 허용). Y-2: 관엽은 지금 모델, 다른 작물용은 COCO 가중치에서 시작. Y-3: 사람이 함께 찍힌 사진 포함.
+- 남은 확인: 잘라 낸 사진에서 지금 canopy·잎 모델 값이 흔들리는지(v14 175장 비교). 정리: `model1/data_plan/PLANT_FINDER_SUMMARY_2026-12-08.md`.
+- 2026-12-08 추가(소유자 지시, 상자 확인 뒤): Open Images 에서 IsDepiction=1 상자가 있는 사진과 사람이 있는 사진(`has_person`)은 사진째 뺀다(상자만 빼면 표시 안 된 식물이 남으므로). Y-3 은 Open Images 에 대해서는 이것으로 바뀜. 남는 것: 사진 11,173 / 12,753, Houseplant 상자 21,621 / 24,677(train 19,946). 근거: `model1/data_plan/BOX_CHECK_REPORT_OI_HOUSEPLANT.md`. 나머지 안(IsGroupOf=1, 작은 상자, 화분 포함)은 아직 소유자 결정 전.
+
+## C52 — plant finder 학습 데이터를 Roboflow "Plant detection model" v1 로 바꿈, 모든 클래스 → `canopy` (2026-12-08, 소유자 지시)
+
+- 이유: 소유자 "Open Images 대신 이 데이터셋을 쓴다". Open Images Houseplant 상자 확인(`BOX_CHECK_BRIEF_OI_HOUSEPLANT.md`)과 C51 Y-1 은 중단.
+- 데이터: `Plant detection model.v1-model1.coco.zip`(universe.roboflow.com/ahmads-workspace-wguvn/plant-detection-model-0crgt, CC BY 4.0, 2026-11-04 내보냄, 640×640 늘림), 854장·상자 1,261. 클래스 Healthy 586 + Wilted 675 → canopy, 빈 상위 클래스 1개 버림. commercial_ok = unknown.
+- 준비·노트북: `model1/plant_finder_261208/`. 새 모델은 unregistered. 학습은 소유자가 APPROVED = True 로 실행. INIT·MIX_ALOCASIA 는 소유자 선택.
+- 2026-12-08 추가 (소유자 1번): 1위 점수 0.5 미만이면 후보 3개 + [기타/모르겠음] 버튼을 보여 준다. 기타를 누르거나 아무것도 안 고르면 unknown_cone(기타 그룹). plant finder 가 잡은 식물 아닌 것도 여기서 기타로. 결과는 항상 6개 그룹 표(관엽·잎채소허브·열매채소·다육선인장·꽃난·기타) 안에 들어간다.
+
+## C53 — 개체 측정 주소의 새 자리: homefarm.D 분석 서버 (2026-12-08, 소유자 지시서 R1 WP1)
+
+- 웹이 부르는 측정 주소는 homefarm.D 분석 서버의 `POST /v1/measure` 로 옮겼습니다(homefarm.D D96).
+- `/measure` 가 쓰는 코드는 공용 패키지 `phone_analysis/measure/` 로 옮겼습니다. 앱 없이 부르는 함수들입니다.
+  - `photo.py`: 옛 `main._analyze_file` 경로
+  - `v14.py`: 옛 `providers/phone_analysis.py` 의 탐지기 + 잎 단계 스위치(D98)
+  - `service.py`: 계약
+  - `supabase_auth.py`: 옛 `cg_auth.py`
+  - `colour_post.py`, `leafcolor/`: 색
+  - `roboflow_*.py`: Roboflow 도우미
+- alocasia-farm 의 옛 파일 이름은 한 줄 별칭으로 남아 같은 코드를 부릅니다. 복사본은 하나입니다.
+- `main.py` 는 옮긴 이름을 다시 불러와 나머지가 그대로 돕니다.
+- 옛 주소 `/api/v1/measure` 는 남고 같은 값을 냅니다. 같은 사진 8장으로 옮기기 전·후·D 주소를 비교했고 모두 같았습니다.
+- 테스트:
+  - alocasia-farm 525 통과. 실패 3개는 옮기기 전과 같은 leafcolor 테스트입니다.
+  - 테스트 둘은 새 자리에 맞게 고쳤습니다.
+    - 데모로 내려가기 테스트: 이제 homefarm.C 패키지 대신 가중치를 숨깁니다.
+    - `MAX_PIXELS` 테스트: 이제 `service` 쪽을 바꿉니다.
+  - homefarm.C `tests` 251 통과.

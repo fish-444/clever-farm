@@ -1,0 +1,65 @@
+taxon,inat_taxon_id,shape_key,crop_group,observations_cc0_ccby,of_which_cultivated
+Alocasia,69234,broad_leaf,foliage,2496,373
+Colocasia,122839,broad_leaf,foliage,2949,249
+Xanthosoma,141449,broad_leaf,foliage,1595,161
+Caladium,141506,broad_leaf,foliage,1040,339
+Anthurium,49181,broad_leaf,foliage,3989,601
+Monstera,122522,broad_leaf,foliage,2585,600
+Aglaonema,141512,broad_leaf,foliage,314,205
+Dieffenbachia,147272,broad_leaf,foliage,900,252
+Spathiphyllum,206271,broad_leaf,foliage,574,353
+Zamioculcas,367278,broad_leaf,foliage,193,183
+Ficus elastica,126507,broad_leaf,foliage,618,405
+Ficus lyrata,201458,broad_leaf,foliage,174,161
+Goeppertia,846898,broad_leaf,foliage,1092,301
+Calathea,68039,broad_leaf,foliage,479,53
+Pilea peperomioides,125439,broad_leaf,foliage,40,40
+Philodendron,69807,broad_leaf,foliage,3901,474
+Syngonium,143209,broad_leaf,foliage,2152,326
+Peperomia,123622,broad_leaf,foliage,5602,274
+Epipremnum,69226,vine,foliage,1772,426
+Chlorophytum comosum,322492,,foliage,605,390
+Dracaena trifasciata,67710,sword_upright,succulent,809,608
+Dracaena,124826,palm_tree,foliage,2219,1293
+Hedera,55883,vine,foliage,28672,1516
+Scindapsus,142329,vine,foliage,146,22
+Tradescantia zebrina,169883,vine,foliage,807,165
+Nephrolepis,48234,fern,foliage,4806,604
+Adiantum,48436,fern,foliage,18454,289
+Asplenium nidus,84356,fern,foliage,552,69
+Chamaedorea,141388,palm_tree,foliage,918,112
+Dypsis lutescens,276548,palm_tree,foliage,443,323
+Rhapis excelsa,283915,palm_tree,foliage,165,138
+Lactuca sativa,122976,rosette,leafy_veg,277,194
+Spinacia oleracea,84092,rosette,leafy_veg,58,34
+Ocimum basilicum,61398,upright_herb,leafy_veg,468,342
+Salvia rosmarinus,636795,upright_herb,leafy_veg,2691,1242
+Mentha,54570,upright_herb,leafy_veg,17793,830
+Petroselinum crispum,78465,upright_herb,leafy_veg,671,158
+Allium schoenoprasum,59254,grass_blade,leafy_veg,1559,231
+Allium fistulosum,126225,grass_blade,leafy_veg,85,56
+Cymbopogon citratus,123728,grass_blade,leafy_veg,196,98
+Solanum lycopersicum,51737,bush_fruit,fruit_veg,2716,730
+Capsicum annuum,48514,bush_fruit,fruit_veg,1098,444
+Solanum melongena,63190,bush_fruit,fruit_veg,322,202
+Fragaria × ananassa,55366,low_runner,fruit_veg,542,216
+Cucumis sativus,54919,vine_trellis,fruit_veg,215,152
+Pisum sativum,54522,vine_trellis,fruit_veg,651,165
+Echeveria,153990,compact_rosette,succulent,1580,774
+Haworthiopsis,576771,compact_rosette,succulent,383,219
+Sempervivum,62379,compact_rosette,succulent,3843,669
+Mammillaria,68192,cactus,succulent,5654,684
+Gymnocalycium,348212,cactus,succulent,688,165
+Astrophytum,135453,cactus,succulent,379,116
+Aloe vera,126882,sword_upright,succulent,1139,685
+Curio rowleyanus,943005,trailing_succulent,succulent,47,42
+Sedum morganianum,276072,trailing_succulent,succulent,52,52
+Ceropegia woodii,418734,trailing_succulent,succulent,43,40
+Phalaenopsis,140477,orchid_stalk,flower,684,629
+Pelargonium,72281,bushy_bloom,flower,10493,2206
+Begonia,126405,bushy_bloom,flower,7959,1817
+Tulipa,55800,bulb_single,flower,5946,1872
+Hyacinthus orientalis,126637,bulb_single,flower,883,514
+Hippeastrum,51833,bulb_single,flower,902,494
+Leucobryum,122659,moss_mat,other,6195,8
+Hypnum,124458,moss_mat,other,11466,4

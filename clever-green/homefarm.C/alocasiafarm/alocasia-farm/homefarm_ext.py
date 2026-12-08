@@ -27,11 +27,11 @@ import watering as _watering
 from providers import leaf_mask as _lm
 from providers import organ as _org
 from providers import phone_analysis as _pa
+from phone_analysis.measure.photo import COLOUR_LABEL, _leaf_rgb, box_colour  # noqa: E402,F401  (R1 WP1)
 from providers import raw_extract as _raw
 from providers import roboflow_truss_v4 as _truss
 
 CROPS = ("alocasia", "tomato")
-COLOUR_LABEL = "상자 안 전경 · 보정 안 함"
 STAGE_ROBOFLOW = "단계: Roboflow 7월 모델 (Roboflow 자체 점수만)"
 STAGE_OFFLINE = "단계: 연결 안 됨 — 단계 구분 없음"
 STAGE_NONE = "단계 구분 없음"
@@ -143,6 +143,8 @@ def engine_info() -> dict:
            "tomato_manual": ["stage_note", "size_note", "water_interval_days"],
            "tomato_leaf_count": TOMATO_LEAF_NOT_MEASURED,
            "colour": {"fields": "colour_box_*", "label": COLOUR_LABEL}}
+    import measure
+    out["measure"] = measure.status_info()
     if active():
         out["settings"] = settings_info()
         out["leaf_mask"] = {k: v for k, v in _lm.STATE.items() if k != "failed"}
@@ -164,30 +166,7 @@ def engine_info() -> dict:
 
 
 # ── 알로카시아: 분석 결과에 출처와 색을 붙인다 ─────────────────────────────
-def _leaf_rgb(colour: dict):
-    """_masked_leaf_color 의 결과 → (r, g, b) 또는 None."""
-    st = colour.get("color") or {}
-    if all(isinstance(st.get(k), (int, float)) and not math.isnan(st[k]) for k in ("r_mean", "g_mean", "b_mean")):
-        return st["r_mean"], st["g_mean"], st["b_mean"]
-    rgb = (colour.get("pil") or {}).get("mean_rgb")
-    return tuple(rgb) if rgb else None
-
-
-def box_colour(image, boxes, box_to_px: float) -> dict:
-    """센 잎 상자들의 '상자 안 전경' 평균 색. 잎마다 같은 무게로 평균한다. 못 재면 빈 dict."""
-    leaves = [b for b in boxes if b["cls"].lower() not in _main.NON_LEAF]
-    found, via = [], set()
-    for b in leaves:
-        c = _main._masked_leaf_color(image, b, box_to_px)
-        rgb = _leaf_rgb(c) if c else None
-        if rgb:
-            found.append(rgb)
-            via.add(c.get("via"))
-    if not found:
-        return {}
-    mean = [round(sum(v[i] for v in found) / len(found), 1) for i in range(3)]
-    return {"colour_box_rgb": mean, "colour_box_leaves": len(found), "colour_box_of": len(leaves),
-            "colour_box_via": "+".join(sorted(v for v in via if v)), "colour_box_label": COLOUR_LABEL}
+# box_colour / _leaf_rgb moved to phone_analysis.measure.photo (R1 WP1); imported at the top.
 
 
 def annotate_alocasia(metrics: dict, image, boxes_stage, img_area: float) -> None:
@@ -714,6 +693,8 @@ def register(app, main_module) -> None:
     """main.py 맨 끝에서 한 번 부른다 — 새 엔드포인트를 붙인다. 기존 엔드포인트는 그대로다."""
     global _main
     _main = main_module
+    import measure
+    measure.register(app, main_module)       # POST /api/v1/measure (docs/app_api.md §7)
 
     @app.get("/api/engine")
     def get_engine():

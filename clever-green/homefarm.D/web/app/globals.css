@@ -11,7 +11,7 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-foreground: var(--foreground);
-  --font-sans: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-noto-kr), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -60,18 +60,19 @@
   --card-foreground: #1f2a24;
   --popover: #ffffff;
   --popover-foreground: #1f2a24;
-  --primary: #3e7c59;
+  /* B4 (D91): the chrome is neutral ink; green is left to the crops in the 3D view */
+  --primary: #26302b;
   --primary-foreground: #ffffff;
   --secondary: #eef2ea;
   --secondary-foreground: #1f2a24;
   --muted: #eef2ea;
   --muted-foreground: #5c6961;
-  --accent: #e3efe6;
-  --accent-foreground: #2f6346;
+  --accent: #e7eae5;
+  --accent-foreground: #1f2a24;
   --destructive: #a33a2f;
   --border: #dde3d8;
   --input: #dde3d8;
-  --ring: #3e7c59;
+  --ring: #26302b;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -132,6 +133,9 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* Korean breaks between words; long links and numbers may still wrap */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   html {
     @apply font-sans;
@@ -143,3 +147,4 @@
 .v-label { position: absolute; transform: translate(-50%, -100%); background: rgb(255 255 255 / 0.94); color: var(--foreground);
   font-size: 13px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
 .v-label.on { background: var(--primary); color: var(--primary-foreground); font-weight: 700; z-index: 1; }
+.v-label.check { background: #f2c14e; color: #3a2600; font-weight: 700; }

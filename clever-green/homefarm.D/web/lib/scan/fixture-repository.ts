@@ -14,10 +14,11 @@ import {
   type DemoState,
   type ItemAction,
   type MissingAction,
+  type PlantPatch,
 } from "./logic";
 import type { NewGreenhouse, ShelfScanRepository } from "./repository";
 
-const KEY = "clever-green-demo-v1";
+const KEY = "clever-green-demo-v2"; // v2: crop is a choice object (D83)
 
 export class FixtureRepository implements ShelfScanRepository {
   readonly mode = "fixture" as const;
@@ -135,7 +136,7 @@ export class FixtureRepository implements ShelfScanRepository {
     this.commit(setPlantPlace(await this.ready(), plantId, row, slot, this.now()));
   }
 
-  async updatePlant(plantId: string, patch: { name?: string; crop?: string; cultivar_name?: string }) {
+  async updatePlant(plantId: string, patch: PlantPatch) {
     this.commit(updatePlant(await this.ready(), plantId, patch, this.now()));
   }
 

@@ -22,8 +22,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))",
       }}
     >
-      <Link href="/" className="text-sm text-muted-foreground">
-        ← 홈
+      <Link href="/greenhouses" className="inline-flex min-h-11 items-center text-sm text-muted-foreground">
+        ← 온실
       </Link>
       <h1 className="text-2xl font-semibold">계정</h1>
       {message && (

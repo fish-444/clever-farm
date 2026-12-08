@@ -1,0 +1,53 @@
+kind,id,what,evidence,note
+node_unreached,c.code.h2_tools,code label proposal tools not reached from the D entries,homefarm.C/phone_analysis/propose.py:9,group c_tools
+node_unreached,c.code.organ_pipeline,code organ_pipeline.analyze not reached from the D entries,homefarm.C/phone_analysis/organ_pipeline.py:108,group c_app
+node_unreached,d.code.watering_ts,code watering.ts not reached from the D entries,homefarm.D/web/lib/records/watering.ts:2,group d_web
+node_unreached,d.store.analysis_inputs,store analysis_inputs table not reached from the D entries,homefarm.D/supabase/migrations/20261204073657_core_schema.sql:200,group d_db
+node_unreached,d.store.leaves,store leaves table not reached from the D entries,homefarm.D/supabase/migrations/20261204073657_core_schema.sql:141,group d_db
+edge_unverified,c.code.organ_pipeline->d.code.scan_route,homefarm-c-organ-scan-1 JSON (planned),homefarm.C/config/organs.json:187 homefarm.D/api/scan_stub.py:3,doc only
+model_unregistered_loaded,c.model.bioclip2,BioCLIP 2 + shape probe,homefarm.C/model1/data_plan/notebooks/hfc-shape-export-261208/run.py:26,weights HF/remote; not in models/registry.json
+model_unregistered_loaded,c.model.depth_v2_small,Depth Anything V2 Small,homefarm.C/config/organs.json:71,weights HF/remote; not in models/registry.json
+model_unregistered_loaded,c.model.dinov2_small,DINOv2 small,homefarm.C/model2/raw_extract/extract.py:60,weights HF/remote; not in models/registry.json
+model_unregistered_loaded,c.model.g4_petiole_line,G4 petiole line U-Net,homefarm.C/model2/raw_extract/extract.py:56,weights C:/homefarm_data/homefarm_c_work/organ_g4r3/output/final.pt; not in models/registry.json
+model_unregistered_loaded,c.model.k2_petiole,K2 petiole keypoints,homefarm.C/model2/raw_extract/extract.py:55,weights C:/homefarm_data/homefarm_c_work/petiole_kp/output/out/weights/final.pt; not in models/registry.json
+model_docs_only,c.model.leaf_box_v2,Leaf box detector v2,homefarm.C/docs/model_list.md:76,no loader in C or D code
+model_docs_only,c.model.leaf_stage_local,Leaf-stage classifier,homefarm.C/docs/model_list.md:77,no loader in C or D code
+model_unregistered_loaded,c.model.plant_finder_v1,Plant finder v1,homefarm.C/model1/plant_finder_261208/make_notebook.py:13,weights HF/remote; not in models/registry.json
+model_unregistered_loaded,c.model.sam21_base_plus,SAM 2.1 hiera base+,homefarm.C/config/config.json:51,weights homefarm.C/models/sam2.1_hiera_base_plus.pt; not in models/registry.json
+weights_unregistered_file,weights:models/canopy_detector_v14/v0.1_human_v14/fold_1/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/canopy_detector_v14/v0.1_human_v14/fold_1/best.pt,19230298 bytes
+weights_unregistered_file,weights:models/canopy_detector_v14/v0.1_human_v14/fold_2/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/canopy_detector_v14/v0.1_human_v14/fold_2/best.pt,19230298 bytes
+weights_unregistered_file,weights:models/canopy_detector_v14/v0.1_human_v14/fold_3/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/canopy_detector_v14/v0.1_human_v14/fold_3/best.pt,19230298 bytes
+weights_unregistered_file,weights:models/canopy_detector_v14/v0.1_human_v14/fold_4/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/canopy_detector_v14/v0.1_human_v14/fold_4/best.pt,19230298 bytes
+weights_unregistered_file,weights:models/canopy_detector_v14/v0.1_human_v14/fold_5/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/canopy_detector_v14/v0.1_human_v14/fold_5/best.pt,19230298 bytes
+weights_unregistered_file,weights:models/leaf_box_detector_v14/v0.1_human_v14/fold_1/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/leaf_box_detector_v14/v0.1_human_v14/fold_1/best.pt,19286554 bytes
+weights_unregistered_file,weights:models/leaf_box_detector_v14/v0.1_human_v14/fold_2/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/leaf_box_detector_v14/v0.1_human_v14/fold_2/best.pt,19286554 bytes
+weights_unregistered_file,weights:models/leaf_box_detector_v14/v0.1_human_v14/fold_3/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/leaf_box_detector_v14/v0.1_human_v14/fold_3/best.pt,19286554 bytes
+weights_unregistered_file,weights:models/leaf_box_detector_v14/v0.1_human_v14/fold_4/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/leaf_box_detector_v14/v0.1_human_v14/fold_4/best.pt,19286554 bytes
+weights_unregistered_file,weights:models/leaf_box_detector_v14/v0.1_human_v14/fold_5/best.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/leaf_box_detector_v14/v0.1_human_v14/fold_5/best.pt,19286554 bytes
+weights_unregistered_file,weights:models/sam2.1_hiera_base_plus.pt,weights file in homefarm.C/models not listed in registry.json,homefarm.C/models/sam2.1_hiera_base_plus.pt,323606802 bytes
+field_c_not_in_d,c.field.analysed_at,C plant field 'analysed_at' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:177,written by homefarm_ext.py
+field_c_not_in_d,c.field.colour_first,C plant field 'colour_first' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:566,written by homefarm_ext.py
+field_c_not_in_d,c.field.engine_label,C plant field 'engine_label' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:179,written by homefarm_ext.py
+field_c_not_in_d,c.field.engine_note,C plant field 'engine_note' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:180,written by homefarm_ext.py
+field_c_not_in_d,c.field.prev_scan,C plant field 'prev_scan' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:565,written by homefarm_ext.py
+field_c_not_in_d,c.field.raw_extract,C plant field 'raw_extract' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:31,written by homefarm_ext.py
+field_c_not_in_d,c.field.stage_leaves,C plant field 'stage_leaves' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:189,written by homefarm_ext.py
+field_c_not_in_d,c.field.stage_note,C plant field 'stage_note' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:143,written by homefarm_ext.py
+field_c_not_in_d,c.field.stage_source,C plant field 'stage_source' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:45,written by homefarm_ext.py
+field_c_not_in_d,c.field.truss_count_visible,C plant field 'truss_count_visible' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:45,written by homefarm_ext.py
+field_c_not_in_d,c.field.truss_source,C plant field 'truss_source' never read in D code,homefarm.C/alocasiafarm/alocasia-farm/homefarm_ext.py:46,written by homefarm_ext.py
+field_d_not_in_c,d.field.slot_reason,D contract field 'slot_reason' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:28,contract.ts
+field_d_not_in_c,d.field.crop_type,D contract field 'crop_type' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:29,contract.ts
+field_d_not_in_c,d.field.crop_prob,D contract field 'crop_prob' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:30,contract.ts
+field_d_not_in_c,d.field.candidate_plant_ids,D contract field 'candidate_plant_ids' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:33,contract.ts
+field_d_not_in_c,d.field.confidence_parts,D contract field 'confidence_parts' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:35,contract.ts
+field_d_not_in_c,d.field.registration_status,D contract field 'registration_status' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:36,contract.ts
+field_d_not_in_c,d.field.registered_by,D contract field 'registered_by' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:37,contract.ts
+field_d_not_in_c,d.field.taken_at,D contract field 'taken_at' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:45,contract.ts
+field_d_not_in_c,d.field.shelf_id,D contract field 'shelf_id' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:46,contract.ts
+field_d_not_in_c,d.field.missing_now,D contract field 'missing_now' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:49,contract.ts
+field_d_not_in_c,d.field.grid_trusted,D contract field 'grid_trusted' not produced anywhere in C code,homefarm.D/web/lib/scan/contract.ts:50,contract.ts
+store_no_writer,d.table.leaves,table leaves has no insert/update in D code or SQL,homefarm.D/supabase/migrations/20261204073657_core_schema.sql:141,
+store_no_writer,d.table.analysis_inputs,table analysis_inputs has no insert/update in D code or SQL,homefarm.D/supabase/migrations/20261204073657_core_schema.sql:200,
+store_no_writer,d.table.stock_items,table stock_items has no insert/update in D code or SQL,homefarm.D/supabase/migrations/20261204073657_core_schema.sql:217,
+doc_vs_code,d.field.crop_prob,decision D68 says crop_prob = detector confidence; code sets null,homefarm.D/docs/decisions.md:81 homefarm.D/api/scan_engine.py:193,contract.ts comment agrees with code

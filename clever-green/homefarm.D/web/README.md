@@ -31,7 +31,7 @@ Demo greenhouses: `gh-a` (two plants) and `gh-c` (empty). They sit behind the lo
   `FixtureRepository` (`lib/scan/fixture-repository.ts`): state in memory + `localStorage`, rules in `lib/scan/logic.ts`.
   **To plug in the real backend,** write a class that implements `ShelfScanRepository` (Supabase for plants, scans and
   the owner-action records; FastAPI `/v1/scan` for `startScan`) and return it from `getRepository()`. No screen changes.
-- **Types:** `lib/scan/contract.ts`. **Crop list and crop_type mapping, undo window:** `lib/scan/crops.json`, `lib/scan/crops.ts`.
+- **Types:** `lib/scan/contract.ts`. **Crop groups, names and 3D shapes (D83), undo window:** `lib/scan/crop_shape_map.json`, `lib/scan/crops.ts`.
 - **No login yet?** Development only: `DEMO_OPEN_FIXTURE_ROUTES=1 npm run dev` opens `/greenhouses/...` without a session
   (D63). A production build ignores the flag. `?demo=fail` on `/scan/new` shows the "server not reachable" state once (dev only).
 - **Screenshots:** with that dev server on port 3123, `node scripts/shoot-screens.mjs` writes `../docs/ui_screens/web/*.png` (`node scripts/shoot-screens.mjs http://localhost:3123 records` walks the 기록 tab and writes `rec_*.png`)

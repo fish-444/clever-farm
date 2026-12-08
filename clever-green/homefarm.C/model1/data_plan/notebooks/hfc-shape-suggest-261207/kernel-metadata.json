@@ -1,0 +1,13 @@
+{
+  "id": "dolgfish/hfc-shape-suggest-261207",
+  "title": "hfc-shape-suggest-261207",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": ["dolgfish/hfc-foliage-canopy-crops-448-261206", "dolgfish/hfc-shape-suggest-tables-261207"],
+  "competition_sources": [],
+  "kernel_sources": ["dolgfish/hfc-inat-foliage-261206", "dolgfish/hfc-inat-shapes-261207", "dolgfish/hfc-mendeley-indoor-261206"]
+}

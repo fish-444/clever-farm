@@ -6,7 +6,7 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 import { BackendRepository } from "./backend-repository";
 import type { Greenhouse, OwnerAction, Plant, ScanRecord, ShelfScanFixture } from "./contract";
 import { FixtureRepository } from "./fixture-repository";
-import type { ItemAction, MissingAction } from "./logic";
+import type { ItemAction, MissingAction, PlantPatch } from "./logic";
 import { hasSessionCookie } from "./session-cookie";
 import { SupabaseStore } from "./supabase-store";
 
@@ -39,7 +39,7 @@ export interface ShelfScanRepository {
   archivePlant(plantId: string, reason: string): Promise<void>;
   restorePlant(plantId: string): Promise<void>;
   updatePlace(plantId: string, row: number, slot: number): Promise<void>;
-  updatePlant(plantId: string, patch: { name?: string; crop?: string; cultivar_name?: string }): Promise<void>;
+  updatePlant(plantId: string, patch: PlantPatch): Promise<void>;
   listActions(): Promise<OwnerAction[]>;
   /** Called after every change; returns an unsubscribe function. */
   subscribe(listener: () => void): () => void;

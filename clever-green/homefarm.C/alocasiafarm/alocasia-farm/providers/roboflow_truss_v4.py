@@ -14,7 +14,7 @@ import base64
 import os
 from typing import List, Optional, Tuple
 
-from . import clean_api_key
+from phone_analysis.measure.roboflow_common import _REACH, clean_api_key, roboflow_reachable  # noqa: F401  (moved R1 WP1)
 
 KEY_ENV = "ROBOFLOW_API_KEY"
 ENDPOINT = os.environ.get("TRUSS_V4_ENDPOINT", "https://serverless.roboflow.com/tomato_top_nonboard/4")
@@ -30,25 +30,6 @@ CONFIDENCE_NOTE = "시연용, 미확정"
 # 응답은 사진당 300개에서 잘린다 — 낮게 요청해 두고 여기서 거른다.
 REQUEST_CONFIDENCE_PERCENT = 5
 TIMEOUT_S = float(os.environ.get("TRUSS_V4_TIMEOUT", "60"))
-
-_REACH: dict = {}
-
-
-def roboflow_reachable(force: bool = False) -> Tuple[bool, str]:
-    """로보플로우 서버에 닿는지 **한 번만** 본다(키 없이). 10월에 프록시가 막은 적이 있다(CONNECT 403).
-
-    막혀 있으면 다른 길을 찾지 않는다 — (False, 이유) 를 돌려주고 앱은 대체 표시로 간다.
-    """
-    if _REACH and not force:
-        return _REACH["ok"], _REACH["why"]
-    try:
-        import requests
-        requests.get("https://serverless.roboflow.com/", timeout=8)
-        _REACH.update(ok=True, why="")
-    except Exception as e:
-        _REACH.update(ok=False, why=f"네트워크/프록시 ({type(e).__name__})")
-        print(f"[로보플로우] 서버에 닿지 않습니다 — {type(e).__name__}. 단계·화방은 '연결 안 됨' 으로 표시합니다.")
-    return _REACH["ok"], _REACH["why"]
 
 
 class TrussV4Detector:

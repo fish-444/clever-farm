@@ -1,5 +1,6 @@
 // Shelf-scan data contract, written by hand from docs/shelf_scan_contract_draft.md (draft, before C's S0 report).
 // Field names are the contract names. Fields marked "D-side addition" are not in C's draft yet.
+import type { CropChoice } from "./crops";
 
 /** [x1, y1, x2, y2] in pixels of the upright photo. */
 export type Box = [number, number, number, number];
@@ -68,7 +69,9 @@ export interface Plant {
   plant_id: string;
   greenhouse_id: string;
   name: string;
-  crop: string | null; // crop config id (crops.json); null = not chosen yet
+  crop: CropChoice | null; // group, name and 3D shape (D83); null = not chosen yet
+  plant_status: string | null; // owner-entered, free text (D83)
+  canopy_cm?: number | null; // latest measured canopy width (W-P), for the 3D size; not saved with the plant
   cultivar_name: string | null; // owner-entered, optional
   row: number | null; // null = place not decided
   slot: number | null;
@@ -100,7 +103,7 @@ export interface ItemState {
   mark: ItemMark;
   plant_id: string | null; // plant this item is registered as; null while unresolved or excluded
   created_plant: boolean; // true if this item created that plant
-  crop: string | null;
+  crop: CropChoice | null;
   row: number;
   slot: number;
   moved_from: { row: number | null; slot: number | null } | null;

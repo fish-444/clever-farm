@@ -2,20 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, CircleSlashIcon, SparklesIcon } from "lucide-react";
+import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, CircleSlashIcon, ScanLineIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Greenhouse, ItemMark, Plant, ScanRecord } from "@/lib/scan/contract";
 import { MARK_LABEL, placeLabel } from "@/lib/scan/logic";
 
 /** Mark as icon + text, never colour alone. */
 export function MarkBadge({ mark, className }: { mark: ItemMark; className?: string }) {
-  const Icon = { auto: SparklesIcon, needs_check: CircleAlertIcon, confirmed: CheckIcon, edited: CheckIcon, excluded: CircleSlashIcon }[mark];
+  const Icon = { auto: ScanLineIcon, needs_check: CircleAlertIcon, confirmed: CheckIcon, edited: CheckIcon, excluded: CircleSlashIcon }[mark];
   return (
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] font-semibold",
         mark === "needs_check" && "border-warn/30 bg-warn-soft text-warn",
-        mark === "auto" && "border-primary/20 bg-accent text-accent-foreground",
+        mark === "auto" && "border-foreground/25 bg-card text-foreground",
         (mark === "confirmed" || mark === "edited") && "border-info/20 bg-info-soft text-info",
         mark === "excluded" && "bg-muted text-muted-foreground",
         className,
@@ -47,7 +47,7 @@ export function scanPhotoSrc(photo: string): string {
   return /^(https?:|blob:)/.test(photo) ? photo : `/demo/${photo}`;
 }
 
-/** The scan photo with numbered boxes: number, place and a short mark text on each. */
+/** The scan photo with numbered boxes: number and place on each, plus 확인/제외 where the owner must look. */
 export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId: string) => void }) {
   const { w, h } = rec.scan.photo_size;
   return (
@@ -67,7 +67,6 @@ export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId:
         if (!b) return null;
         const check = st.mark === "needs_check";
         const off = st.mark === "excluded";
-        const short = check ? "확인" : off ? "제외" : st.mark === "auto" ? "자동" : "확인함";
         return (
           <button
             key={it.item_id}
@@ -75,8 +74,8 @@ export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId:
             onClick={() => onPick?.(it.item_id)}
             aria-label={`${it.item_id}번, ${placeLabel(st.row, st.slot)}, ${MARK_LABEL[st.mark]}`}
             className={cn(
-              "absolute rounded-md border-[3px] shadow-[0_0_0_1px_rgb(0_0_0/0.35)]",
-              check ? "border-dashed border-[#ffc24b]" : off ? "border-dotted border-[#c9c9c9]" : "border-[#4be08a]",
+              "absolute min-h-11 min-w-11 rounded-md border-2 shadow-[0_0_0_1px_rgb(0_0_0/0.4)]", // 44 px tap area even for a small box
+              check ? "border-dashed border-[#f2c14e]" : off ? "border-dotted border-[#c9c9c9]" : "border-[#b9e3c6]",
             )}
             style={{
               left: `${(b[0] / w) * 100}%`,
@@ -87,12 +86,12 @@ export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId:
           >
             <span
               className={cn(
-                "absolute -top-px px-1.5 text-[13px] leading-6 font-extrabold whitespace-nowrap",
+                "absolute -top-px px-1.5 text-[13px] leading-6 font-semibold whitespace-nowrap tabular-nums",
                 b[2] / w > 0.8 ? "-right-px rounded-bl-md" : "-left-px rounded-br-md", // keep labels inside the photo
-                check ? "bg-[#ffc24b] text-[#3a2600]" : off ? "bg-[#c9c9c9] text-[#222]" : "bg-[#4be08a] text-[#0b2a17]",
+                check ? "bg-[#f2c14e] text-[#3a2600]" : off ? "bg-[#c9c9c9] text-[#222]" : "bg-[#b9e3c6] text-[#16351f]",
               )}
             >
-              {it.item_id} · {placeLabel(st.row, st.slot)} · {short}
+              {it.item_id} · {placeLabel(st.row, st.slot)}{check ? " · 확인" : off ? " · 제외" : ""}
             </span>
           </button>
         );

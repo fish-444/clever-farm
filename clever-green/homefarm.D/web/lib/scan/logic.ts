@@ -11,7 +11,7 @@ import type {
   ScanRecord,
   ShelfScanFixture,
 } from "./contract";
-import { cropFromContract, cropShort, UNDO_WINDOW_HOURS } from "./crops";
+import { asChoice, cropFromContract, cropShort, UNDO_WINDOW_HOURS, type CropChoice } from "./crops";
 
 export interface DemoState {
   greenhouses: Greenhouse[];
@@ -24,10 +24,14 @@ export type ItemAction =
   | { kind: "confirm" }
   | { kind: "link"; plantId: string | "new" }
   | { kind: "not_plant" }
-  | { kind: "crop"; crop: string }
+  | { kind: "crop"; crop: CropChoice }
   | { kind: "place"; row: number; slot: number }
   | { kind: "name"; name: string }
-  | { kind: "cultivar"; value: string };
+  | { kind: "cultivar"; value: string }
+  | { kind: "status"; value: string };
+
+/** Owner edits of a plant outside a scan. plant_status: "" clears it. */
+export type PlantPatch = { name?: string; crop?: CropChoice; cultivar_name?: string; plant_status?: string };
 
 export type MissingAction = { kind: "keep" } | { kind: "moved"; greenhouseId: string | null } | { kind: "gone" };
 
@@ -46,7 +50,10 @@ export const GONE_REASON = "없어졌어요";
 type Ctx = { now: string; scan_id: string | null; item_id: string | null };
 
 export function initialState(f: ShelfScanFixture): DemoState {
-  return structuredClone({ greenhouses: f.demo_seed.greenhouses, plants: f.demo_seed.plants, scans: [], actions: [] });
+  const s = structuredClone({ greenhouses: f.demo_seed.greenhouses, plants: f.demo_seed.plants, scans: [], actions: [] });
+  // the fixture file still has pre-D83 crop ids
+  for (const p of s.plants) Object.assign(p, { crop: asChoice(p.crop), plant_status: p.plant_status ?? null });
+  return s;
 }
 
 export function placeLabel(row: number | null, slot: number | null): string {
@@ -54,7 +61,7 @@ export function placeLabel(row: number | null, slot: number | null): string {
 }
 
 /** "<작물> <n>" with the smallest number not used by any plant of the greenhouse, archived ones included. */
-export function autoName(plants: Plant[], greenhouseId: string, crop: string | null): string {
+export function autoName(plants: Plant[], greenhouseId: string, crop: CropChoice | null): string {
   const base = cropShort(crop);
   const used = new Set(
     plants
@@ -137,6 +144,7 @@ function bind(s: DemoState, rec: ScanRecord, st: ItemState, target: string, c: C
       greenhouse_id: rec.greenhouse_id,
       name: autoName(s.plants, rec.greenhouse_id, st.crop),
       crop: st.crop,
+      plant_status: null,
       cultivar_name: null,
       row: st.row,
       slot: st.slot,
@@ -277,6 +285,14 @@ export function ownerAction(s0: DemoState, scanId: string, itemId: string, a: It
       st.mark = "edited";
       break;
     }
+    case "status": {
+      const p = ensureBound();
+      const v = a.value.trim() || null;
+      log(s, c, p.plant_id, "plant_status", p.plant_status, v);
+      p.plant_status = v;
+      st.mark = "edited";
+      break;
+    }
   }
   log(s, c, st.plant_id, "mark", oldMark, st.mark);
   const bound = plantOf(s, st.plant_id);
@@ -385,7 +401,7 @@ export function setPlantPlace(s0: DemoState, plantId: string, row: number, slot:
 export function updatePlant(
   s0: DemoState,
   plantId: string,
-  patch: { name?: string; crop?: string; cultivar_name?: string },
+  patch: PlantPatch,
   now: string,
 ): DemoState {
   const s = structuredClone(s0);
@@ -404,6 +420,11 @@ export function updatePlant(
     const v = patch.cultivar_name.trim() || null;
     log(s, c, plantId, "cultivar_name", p.cultivar_name, v);
     p.cultivar_name = v;
+  }
+  if (patch.plant_status !== undefined) {
+    const v = patch.plant_status.trim() || null;
+    log(s, c, plantId, "plant_status", p.plant_status, v);
+    p.plant_status = v;
   }
   p.registered_by = "owner";
   return s;

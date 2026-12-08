@@ -1,0 +1,93 @@
+{
+ "source": "https://universe.roboflow.com/ahmads-workspace-wguvn/plant-detection-model-0crgt",
+ "workspace": "ahmads-workspace-wguvn",
+ "project": "plant-detection-model-0crgt",
+ "version": "v1 model1",
+ "licence": "CC BY 4.0",
+ "export_date": "2026-11-04T05:11:35+00:00",
+ "commercial_ok": "unknown",
+ "preprocessing": "auto-orient, resize 640x640 stretch, no augmentation (README)",
+ "splits": {
+  "train": {
+   "images": 598,
+   "annotations": 879,
+   "boxes_per_image": {
+    "min": 0,
+    "median": 1.0,
+    "max": 15
+   },
+   "images_without_box": 15,
+   "box_area_share": {
+    "p10": 0.0293,
+    "median": 0.6203,
+    "p90": 0.9445,
+    "under_1pct": 50,
+    "over_50pct": 527
+   },
+   "image_sizes": {
+    "640x640": 598
+   }
+  },
+  "valid": {
+   "images": 171,
+   "annotations": 265,
+   "boxes_per_image": {
+    "min": 0,
+    "median": 1,
+    "max": 12
+   },
+   "images_without_box": 5,
+   "box_area_share": {
+    "p10": 0.0359,
+    "median": 0.6015,
+    "p90": 0.9525,
+    "under_1pct": 10,
+    "over_50pct": 154
+   },
+   "image_sizes": {
+    "640x640": 171
+   }
+  },
+  "test": {
+   "images": 85,
+   "annotations": 117,
+   "boxes_per_image": {
+    "min": 0,
+    "median": 1,
+    "max": 9
+   },
+   "images_without_box": 3,
+   "box_area_share": {
+    "p10": 0.0215,
+    "median": 0.6577,
+    "p90": 0.9593,
+    "under_1pct": 4,
+    "over_50pct": 69
+   },
+   "image_sizes": {
+    "640x640": 85
+   }
+  }
+ },
+ "leaks": {},
+ "v14_images_hashed": 175,
+ "invalid_boxes_dropped": {
+  "train": 0,
+  "valid": 0,
+  "test": 0
+ },
+ "after": {
+  "train": {
+   "images": 598,
+   "boxes": 879
+  },
+  "valid": {
+   "images": 171,
+   "boxes": 265
+  },
+  "test": {
+   "images": 85,
+   "boxes": 117
+  }
+ }
+}

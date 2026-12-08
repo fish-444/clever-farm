@@ -12,6 +12,7 @@ import {
   type ShelfStore,
 } from "./backend-repository";
 import type { OwnerAction, Plant, Scan, ScanRecord, ShelfScanFixture } from "./contract";
+import { chooseCrop } from "./crops";
 import { FixtureRepository } from "./fixture-repository";
 import { fitInside } from "./prepare-photo";
 import type { NewGreenhouse } from "./repository";
@@ -209,11 +210,11 @@ describe("BackendRepository: owner actions, undo, archive", () => {
     const scanId = await repo.startScan(GH, null);
     const rec = (await repo.getScan(scanId))!;
     const check = rec.items.find((x) => x.mark === "needs_check" && x.crop === null)!;
-    await repo.applyOwnerAction(scanId, check.item_id, { kind: "crop", crop: "tomato" });
+    await repo.applyOwnerAction(scanId, check.item_id, { kind: "crop", crop: chooseCrop("fruit_veg", "토마토") });
     const change = store.saves.at(-1)!;
     expect(change.scans.map((r) => r.scan_id)).toEqual([scanId]);
     expect(change.plants).toHaveLength(1);
-    expect(change.plants[0]).toMatchObject({ crop: "tomato", registered_by: "owner" });
+    expect(change.plants[0]).toMatchObject({ crop: { group: "fruit_veg", name: "토마토", shape: "bush_fruit" }, registered_by: "owner" });
     expect(change.plants[0].plant_id).toMatch(UUID);
     expect(change.actions.length).toBeGreaterThan(0);
     for (const a of change.actions) {
@@ -336,7 +337,7 @@ describe("photos and helpers", () => {
 
   it("diffStates refuses a change in a greenhouse whose version is unknown", () => {
     const p: Plant = {
-      plant_id: "aaaaaaaa-0000-4000-8000-000000000001", greenhouse_id: "unknown", name: "x", crop: null, cultivar_name: null,
+      plant_id: "aaaaaaaa-0000-4000-8000-000000000001", greenhouse_id: "unknown", name: "x", crop: null, plant_status: null, cultivar_name: null,
       row: null, slot: null, status: "active", archived_at: null, archived_reason: null, registered_by: "owner", created_by_scan: null,
     };
     const before = { greenhouses: [], plants: [], scans: [], actions: [] };

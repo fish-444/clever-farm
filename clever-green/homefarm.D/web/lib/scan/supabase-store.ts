@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { AnalyzeRequest, LoadedState, ShelfChange, ShelfStore } from "./backend-repository";
 import { StaleStateError } from "./backend-repository";
 import type { Greenhouse, ItemState, OwnerAction, Plant, Scan, ScanRecord } from "./contract";
+import { asChoice, legacyCropId, type CropChoice } from "./crops";
 import { preparePhoto } from "./prepare-photo";
 import type { NewGreenhouse } from "./repository";
 
@@ -34,7 +35,16 @@ function toPlant(r: Row): Plant {
     plant_id: r.id as string,
     greenhouse_id: r.workbench_id as string,
     name: r.name as string,
-    crop: (r.crop as string | null) ?? null,
+    crop: r.crop_group
+      ? {
+          group: r.crop_group as CropChoice["group"],
+          name: (r.crop_name as string | null) ?? null,
+          name_source: (r.crop_name_source as CropChoice["name_source"]) ?? null,
+          shape: r.shape_key as string,
+          shape_source: r.shape_source as CropChoice["shape_source"],
+        }
+      : null,
+    plant_status: (r.plant_status as string | null) ?? null,
     cultivar_name: (r.cultivar_name as string | null) ?? null,
     row: (r.place_row as number | null) ?? null,
     slot: (r.place_slot as number | null) ?? null,
@@ -52,9 +62,9 @@ function toScanRecord(r: Row): ScanRecord {
     greenhouse_id: r.workbench_id as string,
     applied_at: new Date(r.at as string).toISOString(),
     scan: r.result as Scan,
-    items: r.items_state as ItemState[],
+    items: (r.items_state as ItemState[]).map((x) => ({ ...x, crop: asChoice(x.crop) })), // pre-D83 rows hold crop ids
     missing: r.missing as ScanRecord["missing"],
-    snapshot: (r.snapshot as Plant[] | null) ?? [],
+    snapshot: ((r.snapshot as Plant[] | null) ?? []).map((p) => ({ ...p, crop: asChoice(p.crop), plant_status: p.plant_status ?? null })),
     undone_at: r.undone_at ? new Date(r.undone_at as string).toISOString() : null,
   };
 }
@@ -64,7 +74,14 @@ function plantRow(p: Plant): Row {
     id: p.plant_id,
     workbench_id: p.greenhouse_id,
     name: p.name,
-    crop: p.crop,
+    crop: legacyCropId(p.crop), // old column, kept until nothing reads it (D83)
+    crop_group: p.crop?.group ?? null,
+    crop_name: p.crop?.name ?? null,
+    crop_name_source: p.crop?.name_source ?? null,
+    shape_key: p.crop?.shape ?? null,
+    shape_source: p.crop?.shape_source ?? null,
+    plant_status: p.plant_status,
+    status_source: p.plant_status ? "user" : null,
     cultivar_name: p.cultivar_name,
     place_row: p.row,
     place_slot: p.slot,
@@ -104,7 +121,7 @@ export class SupabaseStore implements ShelfStore {
   }
 
   async load(): Promise<LoadedState> {
-    const [w, p, s] = await Promise.all([
+    const [w, p, s, o] = await Promise.all([
       this.supabase
         .from("workbenches")
         .select("id,name,grid_rows,grid_slots,width_cm,depth_cm,light_type,scan_version")
@@ -112,7 +129,7 @@ export class SupabaseStore implements ShelfStore {
       this.supabase
         .from("plants")
         .select(
-          "id,workbench_id,name,crop,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan",
+          "id,workbench_id,name,crop_group,crop_name,crop_name_source,shape_key,shape_source,plant_status,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan",
         )
         .is("deleted_at", null) // a plant in the trash (D70) is not part of the shelf until it is restored
         .order("created_at"),
@@ -121,14 +138,26 @@ export class SupabaseStore implements ShelfStore {
         .select("id,workbench_id,at,result,items_state,missing,snapshot,undone_at")
         .eq("kind", "shelf")
         .order("at"),
+      // latest measured canopy per plant (W-P), only for the 3D size (D83 choice 5)
+      this.supabase
+        .from("observations")
+        .select("plant_id,measured")
+        .eq("src", "analyze")
+        .order("on_date", { ascending: false })
+        .order("created_at", { ascending: false }),
     ]);
     if (w.error || p.error || s.error) throw new Error("load failed");
+    const canopy = new Map<string, number>();
+    for (const r of o.error ? [] : o.data) {
+      const cm = (r.measured as { canopy_cm?: unknown } | null)?.canopy_cm;
+      if (typeof cm === "number" && cm > 0 && !canopy.has(r.plant_id as string)) canopy.set(r.plant_id as string, cm);
+    }
     const versions: Record<string, number> = {};
     for (const r of w.data) versions[r.id as string] = r.scan_version as number;
     return {
       state: {
         greenhouses: w.data.map(toGreenhouse),
-        plants: p.data.map(toPlant),
+        plants: p.data.map((r) => ({ ...toPlant(r), canopy_cm: canopy.get(r.id as string) ?? null })),
         scans: s.data.map(toScanRecord),
         actions: [],
       },

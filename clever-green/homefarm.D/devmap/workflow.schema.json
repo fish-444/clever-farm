@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Homefarm C+D developer workflow map (W0, static)",
+  "type": "object",
+  "required": ["schema", "root", "nodes", "edges", "inventory"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "homefarm-devmap-1"},
+    "root": {"type": "string", "description": "paths are relative to this folder (clever-green) unless absolute"},
+    "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "inventory": {
+      "type": "object",
+      "required": ["routes", "switches", "weights", "tables"],
+      "additionalProperties": false,
+      "properties": {
+        "routes": {"type": "array", "items": {"type": "object", "required": ["repo", "method", "path", "at"],
+          "properties": {"repo": {"enum": ["C", "D"]}, "method": {"type": "string"}, "path": {"type": "string"}, "at": {"type": "string"}}}},
+        "switches": {"type": "array", "items": {"type": "object", "required": ["repo", "name", "default", "at"],
+          "properties": {"repo": {"enum": ["C", "D"]}, "name": {"type": "string"}, "default": {"type": ["string", "null"]}, "at": {"type": "string"}}}},
+        "weights": {"type": "array", "items": {"$ref": "#/$defs/weight"}},
+        "tables": {"type": "array", "items": {"type": "object", "required": ["name", "at", "writers"],
+          "properties": {"name": {"type": "string"}, "at": {"type": "string"}, "writers": {"type": "array", "items": {"type": "string"}}}}}
+      }
+    }
+  },
+  "$defs": {
+    "weight": {
+      "type": "object",
+      "required": ["path", "exists", "bytes", "sha256", "registered"],
+      "properties": {
+        "path": {"type": "string"},
+        "exists": {"type": "boolean"},
+        "bytes": {"type": ["integer", "null"]},
+        "sha256": {"type": ["string", "null"]},
+        "registered": {"type": "boolean"},
+        "registry_name": {"type": ["string", "null"]},
+        "registry_role": {"type": ["string", "null"]},
+        "sha_matches_registry": {"type": ["boolean", "null"]}
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "kind", "label", "source_name", "repo", "path", "line", "entry", "lane", "group", "inputs", "outputs", "switches", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^[cd]\\.[a-z_]+\\.[a-z0-9_]+$"},
+        "kind": {"enum": ["input", "code", "model", "external_api", "switch", "store", "output"]},
+        "label": {"type": "string"},
+        "source_name": {"type": "string"},
+        "repo": {"enum": ["C", "D"]},
+        "path": {"type": ["string", "null"]},
+        "line": {"type": ["integer", "null"]},
+        "entry": {"type": ["string", "null"]},
+        "lane": {"enum": ["app", "side_track", "unreached", "research_frozen"]},
+        "group": {"type": "string"},
+        "inputs": {"type": "array", "items": {"type": "string"}},
+        "outputs": {"type": "array", "items": {"type": "string"}},
+        "switches": {"type": "array", "items": {"type": "object", "required": ["id", "name", "default", "when"],
+          "properties": {"id": {"type": "string"}, "name": {"type": "string"}, "default": {"type": ["string", "null"]}, "when": {"type": "string"}}}},
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "found_in_code": {"type": "boolean"},
+        "workflow": {"enum": ["shelf", "plant", "both"]},
+        "licence": {"type": "string"},
+        "dataset_licence": {"type": "string"},
+        "commercial_ok": {"enum": ["yes", "no", "unknown"]},
+        "model": {
+          "type": "object",
+          "required": ["weights_path", "sha256", "licence", "registered", "metric", "metric_source"],
+          "properties": {
+            "weights_path": {"type": ["string", "null"]},
+            "bytes": {"type": ["integer", "null"]},
+            "sha256": {"type": ["string", "null"]},
+            "licence": {"type": "string"},
+            "licence_source": {"type": ["string", "null"]},
+            "registered": {"type": "boolean"},
+            "metric": {"type": ["string", "null"]},
+            "metric_source": {"type": ["string", "null"]}
+          }
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "to", "kind", "data", "evidence", "verified", "gated_by", "gate_when"],
+      "additionalProperties": false,
+      "properties": {
+        "from": {"type": "string"},
+        "to": {"type": "string"},
+        "kind": {"enum": ["data", "copy", "port"], "description": "data = runtime flow; copy = weights file copied; port = code re-written in the other repo"},
+        "data": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "missing_evidence": {"type": "array", "items": {"type": "string"}},
+        "verified": {"type": "boolean"},
+        "gated_by": {"type": ["string", "null"]},
+        "gate_when": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

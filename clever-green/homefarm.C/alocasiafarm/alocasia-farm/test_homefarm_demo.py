@@ -276,20 +276,20 @@ def test_without_the_alocasia_key_there_is_no_stage_detector():
 
 
 def test_missing_weights_fall_back_to_the_labelled_demo_engine():
-    with tempfile.TemporaryDirectory() as empty:
-        saved = [p for p in sys.path]
-        hidden = {k: sys.modules.pop(k) for k in list(sys.modules) if k == "phone_analysis" or k.startswith("phone_analysis.")}
-        try:
-            sys.path[:] = [p for p in sys.path if not os.path.isdir(os.path.join(p, "phone_analysis"))]
-            with _app(FARM_ENGINE="phone_analysis", HOMEFARM_C_ROOT=empty) as m:
-                assert m.ENGINE_LABEL.startswith("데모 (가짜 상자)"), m.ENGINE_LABEL
-                import homefarm_ext
-                assert homefarm_ext.engine_info()["engine"] == "demo"
-                plant = asyncio.run(m.add_plant(name="데모", file=_Upload(_photo()), pos="A1"))
-                assert plant["engine"] == "demo" and plant["engine_label"] == "데모 (가짜 상자)"
-        finally:
-            sys.path[:] = saved
-            sys.modules.update(hidden)
+    # Since R1 WP1 the detector code is the shared homefarm.C package, so the app always imports it;
+    # what can be missing is the registered weights. An unregistered model name stands for that.
+    from phone_analysis.measure import v14
+    saved = v14.CANOPY_MODEL
+    v14.CANOPY_MODEL = "no_such_model_in_registry"
+    try:
+        with _app(FARM_ENGINE="phone_analysis") as m:
+            assert m.ENGINE_LABEL.startswith("데모 (가짜 상자)"), m.ENGINE_LABEL
+            import homefarm_ext
+            assert homefarm_ext.engine_info()["engine"] == "demo"
+            plant = asyncio.run(m.add_plant(name="데모", file=_Upload(_photo()), pos="A1"))
+            assert plant["engine"] == "demo" and plant["engine_label"] == "데모 (가짜 상자)"
+    finally:
+        v14.CANOPY_MODEL = saved
 
 
 # ── 토마토 ───────────────────────────────────────────────────────────────

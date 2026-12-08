@@ -16,7 +16,7 @@ import shutil
 from phone_analysis import common
 from phone_analysis.foliage_draft import boxes, canopy_v14, kernels, run
 
-SAM2_PKG = common.REPO_ROOT.parent / "Tomato 3D phenotyping analysis" / "build" / "sam_trial_20260919" / "vendor" / "sam2" / "sam2"
+SAM2_PKG = common.REPO_ROOT.parents[2] / "Tomato 3D phenotyping analysis" / "build" / "sam_trial_20260919" / "vendor" / "sam2" / "sam2"
 
 
 def step1_boxes(cfg: dict, photos: list[dict], rdir) -> tuple[dict, dict]:

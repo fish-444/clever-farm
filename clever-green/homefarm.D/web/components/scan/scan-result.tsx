@@ -19,7 +19,7 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
   const [askUndo, setAskUndo] = useState(false);
 
   const back = `/greenhouses/${greenhouseId}`;
-  if (error) return <p className="p-4">데모 데이터를 불러오지 못했어요.</p>;
+  if (error) return <p role="alert" className="p-4">불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
   if (!data) return <p className="p-4 text-muted-foreground">불러오는 중…</p>;
   const rec = data.scans.find((r) => r.scan_id === scanId);
   if (!data.greenhouse || !rec) return <p className="p-4">이 스캔을 찾을 수 없어요.</p>;
@@ -32,7 +32,7 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
   const itemOf = (id: string) => rec.scan.items.find((x) => x.item_id === id)!;
   const groups: [string, ItemState[]][] = [
     ["확인 필요", rec.items.filter((x) => x.mark === "needs_check")],
-    ["자동 등록", rec.items.filter((x) => x.mark === "auto" || x.mark === "confirmed" || x.mark === "edited")],
+    ["등록됨", rec.items.filter((x) => x.mark === "auto" || x.mark === "confirmed" || x.mark === "edited")],
     ["제외", rec.items.filter((x) => x.mark === "excluded")],
   ];
   const openCheck = (start: string | null) => setCheck((c) => ({ open: true, start, n: c.n + 1 }));
@@ -51,7 +51,7 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
           </p>
         )}
         <ShelfPhoto rec={rec} onPick={openEdit} />
-        <p className="text-[17px] font-bold" aria-live="polite">
+        <p className="font-semibold tabular-nums" aria-live="polite">
           자동 등록 {n.auto} · 확인 필요 {n.needs_check} · 이번에 안 보임 {n.missing}
           {n.confirmed + n.edited > 0 && <span className="font-normal text-muted-foreground"> · 확인함 {n.confirmed + n.edited}</span>}
           {n.excluded > 0 && <span className="font-normal text-muted-foreground"> · 제외 {n.excluded}</span>}

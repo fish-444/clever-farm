@@ -17,37 +17,13 @@ stage_advice 로만 남고, 모델과 엇갈리면 stage_disagrees 가 붙는다
 """
 
 import os
+
+import _c_path  # noqa: F401  (puts homefarm.C on sys.path for phone_analysis.measure)
 from typing import List, Protocol, Tuple
 
 from PIL import Image
 
-CONFIDENCE = float(os.environ.get("CONFIDENCE", "25"))        # 0~100
-
-
-def clean_api_key(raw: str) -> Tuple[str, List[str]]:
-    """환경변수로 들어온 키를 다듬고, 사람이 읽을 경고를 함께 돌려준다.
-
-    윈도우 배치 파일에서 키를 넣다가 걸리는 함정이 늘 같다. 파워셸 습관대로
-    `set ROBOFLOW_API_KEY="abcd..."` 라고 쓰면 **따옴표까지 키 값이 된다**.
-    복사·붙여넣기하면 줄 끝 공백도 자주 딸려온다. 둘 다 401 로만 돌아와서
-    키가 죽은 줄 알고 새로 발급받게 되는데, 실제로는 글자 두 개 문제다.
-    그래서 조용히 걷어내고, 대신 무엇을 걷어냈는지 알려 준다.
-    """
-    warnings: List[str] = []
-    key = (raw or "").strip()
-    if key != (raw or ""):
-        warnings.append("키 앞뒤의 공백을 떼고 씁니다. farm_env.bat 에서도 지워 주세요.")
-    for q in ('"', "'"):
-        if len(key) >= 2 and key.startswith(q) and key.endswith(q):
-            key = key[1:-1].strip()
-            warnings.append(f"키를 감싼 {q} 를 떼고 씁니다 — 배치 파일에서는 "
-                            f"따옴표까지 키 값이 됩니다. farm_env.bat 에서도 지워 주세요.")
-    if key.startswith("rf_"):
-        warnings.append("rf_ 로 시작하는 키는 공개(publishable) 키라 막힙니다. "
-                        "Private API Key 를 넣으세요.")
-    if any(c.isspace() for c in key):
-        warnings.append("키 중간에 공백이 있습니다 — 붙여넣다 잘린 것 같습니다.")
-    return key, warnings
+from phone_analysis.measure.roboflow_common import CONFIDENCE, clean_api_key  # noqa: F401  (moved R1 WP1)
 
 
 class Detector(Protocol):
@@ -60,17 +36,14 @@ class Detector(Protocol):
         ...
 
 
-def _postprocess_enabled() -> bool:
-    """색채 후처리 on/off. 문제 비교를 위해 환경변수 하나로 끌 수 있다."""
-    raw = os.environ.get("ENABLE_COLOR_POSTPROCESS", "1").strip().lower()
-    return raw not in {"0", "false", "off", "no"}
+from phone_analysis.measure.colour_post import postprocess_enabled as _postprocess_enabled  # noqa: E402  (R1 WP1)
 
 
 def _enhance(detector: Detector) -> Detector:
     if not _postprocess_enabled():
         return detector
     try:
-        from analysis import EnhancedDetector
+        from phone_analysis.measure.colour_post import EnhancedDetector
         return EnhancedDetector(detector)
     except Exception as e:
         # 후처리 모듈이 깨져도 기존 탐지가 멈추면 안 된다. detector 는 그대로 살린다.

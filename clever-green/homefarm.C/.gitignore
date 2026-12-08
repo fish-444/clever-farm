@@ -5,3 +5,18 @@ runs/
 __pycache__/
 .pytest_cache/
 app_data/
+# secrets: never commit (keys come from env only)
+farm_env.*
+.env*
+api.txt
+# images, weights, bulk outputs
+models/
+*.jpg
+*.jpeg
+*.png
+*.npz
+*.gz
+*.pt
+*.onnx
+.vscode/
+farm-backup*.json

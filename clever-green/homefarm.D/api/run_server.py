@@ -2,7 +2,8 @@
 
     python api/run_server.py      (from homefarm.D, with the analysis venv)
 
-``CG_SCAN_ENGINE`` chooses the engine: ``real`` (default, canopy + leaf v14 from ``CG_MODELS_DIR``) or ``stub``
+It also answers POST /v1/measure (one plant photo -> per-plant values, R1 WP1) with the shared homefarm.C code
+(HOMEFARM_C_PATH, default ../homefarm.C). ``CG_SCAN_ENGINE`` chooses the engine: ``real`` (default, canopy + leaf v14 from ``CG_MODELS_DIR``) or ``stub``
 (the test answer of api/scan_stub.py). If the real models are missing the server still starts, prints why, reports
 it in ``/health`` and answers scans with 503: it never falls back to fake answers.
 Other settings as in api/run_stub.py (web/.env.local for the Supabase URL / publishable key and the port,
@@ -51,7 +52,12 @@ def main() -> None:
             print(f"scan engine: real - NOT READY: {error}. /v1/scan answers 503 until this is fixed.", flush=True)
         else:
             print(f"scan engine: real - models loaded in {seconds:.1f} s: {engine.describe()}", flush=True)
-        app = build_app(settings, engine=engine, engine_error=error)
+        from api.measure_route import load_measurer
+
+        measurer, measure_error = load_measurer()
+        print("measure: " + ("ready" if measurer is not None else f"NOT READY: {measure_error}. /v1/measure answers 503."),
+              flush=True)
+        app = build_app(settings, engine=engine, engine_error=error, measurer=measurer, measurer_error=measure_error)
     else:
         raise SystemExit(f"CG_SCAN_ENGINE must be 'real' or 'stub', not {kind!r}")
     uvicorn.run(app, host=host, port=port, log_level="info", access_log=False)

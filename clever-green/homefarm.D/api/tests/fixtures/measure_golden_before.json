@@ -1,0 +1,114 @@
+{
+ "alocasia_2026-07_08/raw/IMG_7063.HEIC": {
+  "canopy_cm": null,
+  "colour_box_leaves": 3,
+  "colour_box_of": 3,
+  "colour_box_rgb": [
+   101.2,
+   114.2,
+   90.5
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 3,
+  "leaf_max_cm": null,
+  "size_class": "중품"
+ },
+ "alocasia_2026-07_08/raw/IMG_7064.HEIC": {
+  "canopy_cm": null,
+  "colour_box_leaves": 3,
+  "colour_box_of": 3,
+  "colour_box_rgb": [
+   93.9,
+   111.8,
+   70.0
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 3,
+  "leaf_max_cm": null,
+  "size_class": "중품"
+ },
+ "alocasia_2026-07_08/raw/IMG_7065.HEIC": {
+  "canopy_cm": null,
+  "colour_box_leaves": 5,
+  "colour_box_of": 5,
+  "colour_box_rgb": [
+   99.9,
+   105.7,
+   88.9
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 5,
+  "leaf_max_cm": null,
+  "size_class": "대품"
+ },
+ "alocasia_2026-07_08/raw/IMG_7066.HEIC": {
+  "canopy_cm": null,
+  "colour_box_leaves": 3,
+  "colour_box_of": 3,
+  "colour_box_rgb": [
+   98.0,
+   102.6,
+   92.8
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 3,
+  "leaf_max_cm": null,
+  "size_class": "중품"
+ },
+ "alocasia_2026-07_08/raw/IMG_7067.HEIC": {
+  "canopy_cm": null,
+  "colour_box_leaves": 1,
+  "colour_box_of": 1,
+  "colour_box_rgb": [
+   159.0,
+   147.0,
+   102.3
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 1,
+  "leaf_max_cm": null,
+  "size_class": "중품"
+ },
+ "alocasia_2026-12-02/raw/IMG_20261202_01_leaf_silver.jpg": {
+  "canopy_cm": null,
+  "colour_box_leaves": 2,
+  "colour_box_of": 2,
+  "colour_box_rgb": [
+   108.1,
+   121.0,
+   96.9
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 2,
+  "leaf_max_cm": null,
+  "size_class": "대품"
+ },
+ "alocasia_2026-12-02/raw/IMG_20261202_02_whole_oblique.jpg": {
+  "canopy_cm": null,
+  "colour_box_leaves": 3,
+  "colour_box_of": 3,
+  "colour_box_rgb": [
+   125.0,
+   129.6,
+   95.1
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 3,
+  "leaf_max_cm": null,
+  "size_class": "중품"
+ },
+ "alocasia_2026-12-02/raw/IMG_20261202_03_leaf_variegated.jpg": {
+  "canopy_cm": null,
+  "colour_box_leaves": 3,
+  "colour_box_of": 3,
+  "colour_box_rgb": [
+   118.6,
+   140.3,
+   111.3
+  ],
+  "colour_box_via": "leafcolor",
+  "leaf_count": 3,
+  "leaf_max_cm": null,
+  "size_class": "대품"
+ }
+}

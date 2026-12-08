@@ -2,6 +2,7 @@
 // (logic.ts); this class only loads the state, runs a rule, and saves what changed in ONE call (ShelfStore.save
 // -> Postgres function save_shelf_state), so a change is never half-written.
 import type { Greenhouse, OwnerAction, Plant, Scan, ScanRecord } from "./contract";
+import { legacyCropId } from "./crops";
 import {
   applyScan,
   archivePlant,
@@ -15,6 +16,7 @@ import {
   type DemoState,
   type ItemAction,
   type MissingAction,
+  type PlantPatch,
 } from "./logic";
 import type { NewGreenhouse, ShelfScanRepository } from "./repository";
 
@@ -264,7 +266,7 @@ export class BackendRepository implements ShelfScanRepository {
       photo_path: saved?.path ?? null,
       plants: state.plants
         .filter((p) => p.greenhouse_id === greenhouseId && p.status === "active")
-        .map((p) => ({ plant_id: p.plant_id, row: p.row, slot: p.slot, crop: p.crop })),
+        .map((p) => ({ plant_id: p.plant_id, row: p.row, slot: p.slot, crop: legacyCropId(p.crop) })), // the analysis server takes the old crop ids
       scan_index: state.scans.filter((r) => r.greenhouse_id === greenhouseId && !r.undone_at).length,
       grid: gridOf(state.greenhouses, greenhouseId),
     };
@@ -316,7 +318,7 @@ export class BackendRepository implements ShelfScanRepository {
     await this.mutate((s, now) => setPlantPlace(s, plantId, row, slot, now));
   }
 
-  async updatePlant(plantId: string, patch: { name?: string; crop?: string; cultivar_name?: string }) {
+  async updatePlant(plantId: string, patch: PlantPatch) {
     await this.mutate((s, now) => updatePlant(s, plantId, patch, now));
   }
 

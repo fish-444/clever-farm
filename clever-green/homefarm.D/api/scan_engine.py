@@ -42,6 +42,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
+from api.measure_route import MeasureRequest
 from api.scan_stub import MSG_FOREIGN_PHOTO, PlantIn
 from api.supabase_auth import AuthSettings, add_cors, bearer_token, make_require_user
 
@@ -309,8 +310,12 @@ def storage_fetcher(settings: AuthSettings) -> Callable[[str, str], bytes]:
 
 
 def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] = None, require_user=None,
-              fetch_photo: Optional[Callable[[str, str], bytes]] = None) -> FastAPI:
-    """``engine`` has ``detect(image)`` and ``describe()``; None with ``engine_error`` = models missing (503, said in /health)."""
+              fetch_photo: Optional[Callable[[str, str], bytes]] = None, measurer=None,
+              measurer_error: Optional[str] = None) -> FastAPI:
+    """``engine`` has ``detect(image)`` and ``describe()``; None with ``engine_error`` = models missing (503, said in /health).
+
+    ``measurer`` (api/measure_route.Measurer) answers POST /v1/measure; None = 503 (R1 WP1).
+    """
     app = FastAPI(title="CLEVER-GREEN scan server")
     add_cors(app, settings)
     require_user = require_user or make_require_user(settings)
@@ -318,9 +323,31 @@ def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] =
 
     @app.get("/health")
     def health():
+        measure = ({"ok": True, "models": measurer.describe()} if measurer is not None
+                   else {"ok": False, "error": measurer_error or "measure models not loaded"})
         if engine is None:
-            return {"ok": False, "engine": "real", "error": engine_error or "models not loaded"}
-        return {"ok": True, "engine": "real", "models": engine.describe()}
+            return {"ok": False, "engine": "real", "error": engine_error or "models not loaded", "measure": measure}
+        return {"ok": True, "engine": "real", "models": engine.describe(), "measure": measure}
+
+    @app.post("/v1/measure")
+    def measure(body: MeasureRequest, user_id: str = Depends(require_user),
+                authorization: Optional[str] = Header(default=None)):
+        """One plant photo -> the per-plant values (contract: homefarm.C docs/app_api.md §7). Writes nothing."""
+        if not body.photo_path.startswith(f"{user_id}/") or ".." in body.photo_path:
+            raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
+        if measurer is None:
+            raise HTTPException(status_code=503, detail=MSG_NOT_READY)
+        svc = measurer.service
+        raw = fetch_photo(body.photo_path, bearer_token(authorization) or "")
+        try:
+            size = svc.photo_size(raw)
+            metrics, stage_status = measurer.measure(raw)
+        except svc.MeasureError as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message)
+        except measurer.photo.PhotoError:
+            raise HTTPException(status_code=422, detail=MSG_BAD_PHOTO)
+        return svc.response(body.plant_id, body.photo_path, size, metrics, measurer.models,
+                            measurer.cam_height_cm, stage_status)
 
     @app.post("/v1/scan")
     def scan(body: EngineRequest, user_id: str = Depends(require_user), authorization: Optional[str] = Header(default=None)):

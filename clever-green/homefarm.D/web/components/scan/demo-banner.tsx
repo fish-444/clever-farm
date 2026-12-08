@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Greenhouse } from "@/lib/scan/contract";
+import type { Greenhouse, Plant } from "@/lib/scan/contract";
+import { lookOf } from "@/lib/scan/crops";
+import { ShapeThumb } from "./viewer-3d";
 import { getRecordsRepository } from "@/lib/records/repository";
 import { engineNotice } from "@/lib/scan/engine-notice";
 import { getRepository } from "@/lib/scan/repository";
@@ -101,15 +103,47 @@ export function DemoGreenhouseLinks() {
   return (
     <nav aria-label="온실" className="grid gap-2">
       {list.map((g) => (
-        <Link key={g.id} href={`/greenhouses/${g.id}`} className="flex min-h-12 items-center rounded-xl border bg-card px-4 font-semibold">
-          {g.name}
-        </Link>
+        <GreenhouseCard key={g.id} g={g} />
       ))}
       {mode === "fixture" && <p className="text-[13px] text-muted-foreground">데모 데이터 — 실제 분석 연결 전</p>}
       {mode === "backend" && list.length === 0 && (
         <p className="text-muted-foreground">아직 온실이 없어요. 아래에서 첫 온실을 만들어 주세요.</p>
       )}
     </nav>
+  );
+}
+
+/** B3 (D90): a greenhouse card with its plant count and the shapes of up to 8 plants, so the list already looks like the shelf. */
+function GreenhouseCard({ g }: { g: Greenhouse }) {
+  const [plants, setPlants] = useState<Plant[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    getRepository()
+      .listPlants(g.id)
+      .then(
+        (r) => live && setPlants(r.active),
+        () => live && setPlants([]),
+      );
+    return () => {
+      live = false;
+    };
+  }, [g.id]);
+  return (
+    <Link href={`/greenhouses/${g.id}`} className="block space-y-2 rounded-2xl border bg-card p-4">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-base font-semibold">{g.name}</span>
+        <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+          {plants ? `식물 ${plants.length}` : ""} · {g.rows}줄 × {g.slots}칸
+        </span>
+      </span>
+      {plants && plants.length > 0 && (
+        <span aria-hidden className="flex gap-1">
+          {plants.slice(0, 8).map((p) => (
+            <ShapeThumb key={p.plant_id} shape={lookOf(p.crop).shape} size={32} />
+          ))}
+        </span>
+      )}
+    </Link>
   );
 }
 
@@ -162,8 +196,10 @@ export function GreenhouseCreate() {
   );
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-2xl border bg-card p-4">
-      <h2 className="text-lg font-bold">온실 추가</h2>
+    // B3 (D90): adding a greenhouse is rare, so it stays folded under the list
+    <details className="rounded-2xl border bg-card">
+      <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold">+ 온실 추가</summary>
+    <form onSubmit={submit} className="space-y-3 border-t p-4">
       <label className="flex flex-col gap-1 text-sm">
         이름
         <input
@@ -205,5 +241,6 @@ export function GreenhouseCreate() {
         {busy ? "만드는 중…" : "온실 만들기"}
       </Button>
     </form>
+    </details>
   );
 }

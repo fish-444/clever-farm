@@ -37,7 +37,7 @@
     {
       "name": "charuco_board",
       "id_prefix": "cb",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토 촬영",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토 촬영",
       "rule": null,
       "rule_proposal": "tomato_individual",
       "screenshot_rule": false,
@@ -47,7 +47,7 @@
     {
       "name": "charuco_t2_a",
       "id_prefix": "ba",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001",
       "rule": null,
       "rule_proposal": "tomato_individual",
       "screenshot_rule": false,
@@ -56,7 +56,7 @@
     {
       "name": "charuco_t2_b",
       "id_prefix": "bb",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (1)",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (1)",
       "rule": null,
       "rule_proposal": "tomato_individual",
       "screenshot_rule": false,
@@ -65,7 +65,7 @@
     {
       "name": "charuco_t2_c",
       "id_prefix": "bc",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (2)",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (2)",
       "rule": null,
       "rule_proposal": "tomato_individual",
       "screenshot_rule": false,
@@ -74,7 +74,7 @@
     {
       "name": "charuco_t2_d",
       "id_prefix": "bd",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)",
       "exclude_subdirs": ["cm 몇장"],
       "rule": null,
       "rule_proposal": "tomato_individual",
@@ -84,7 +84,7 @@
     {
       "name": "charuco_t2_e",
       "id_prefix": "be",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (4)",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (4)",
       "rule": null,
       "rule_proposal": "tomato_individual",
       "screenshot_rule": false,
@@ -93,7 +93,7 @@
     {
       "name": "tomato2_cm",
       "id_prefix": "cm",
-      "path": "C:/Users/sho36/OneDrive/작업물저장소/홈팜/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)/cm 몇장",
+      "path": "C:/Users/sho36/OneDrive/작업물저장소/Tomato 3D phenotyping analysis/토마토2/Photos-1-001 (3)/cm 몇장",
       "rule": null,
       "screenshot_rule": false,
       "enabled": true,

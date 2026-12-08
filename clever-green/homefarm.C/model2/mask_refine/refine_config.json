@@ -1,0 +1,108 @@
+{
+  "_note": "In-box mask refinement candidates (CLI prompt 2026-12-07). Nothing here is chosen by Claude: these are the candidate lists to compare; the owner picks the default for FARM_MASK_REFINE=inbox.",
+  "switch_env": "FARM_MASK_REFINE",
+  "switch_default": "off",
+  "candidates": {
+    "band": [
+      [
+        0.3,
+        0.7
+      ],
+      [
+        0.2,
+        0.8
+      ],
+      [
+        0.4,
+        0.6
+      ]
+    ],
+    "k": [
+      2,
+      4,
+      8
+    ],
+    "neg": [
+      "centres",
+      "centres_centroids"
+    ],
+    "overlap_rule": [
+      "score",
+      "depth",
+      "distance"
+    ],
+    "steps": [
+      "1",
+      "12",
+      "123",
+      "1234"
+    ]
+  },
+  "reduced_grid": {
+    "band": [
+      0.3,
+      0.7
+    ],
+    "k": 4,
+    "neg": "centres",
+    "_note": "steps x overlap rule at the middle band and k=4; the neg variant centres_centroids is listed as its own rows"
+  },
+  "hole_fill_max_px": {
+    "value": 100,
+    "_note": "not tuned: the existing blob_min_px (config/plant_state.json leaf_deviation) reused as 'small fixed area'"
+  },
+  "band_seed": 0,
+  "photo_edge_px": 2,
+  "_photo_edge_note": "same as alocasia-farm homefarm_ext.EDGE_TOUCH_PX (photo-border masks: counted, no colour)",
+  "min_solidity_from": "config/plant_state.json leaf_deviation.mask_min_solidity (0.43)",
+  "depth_rule_params": {
+    "ring_px": 15,
+    "min_overlap_px": 50,
+    "min_ring_px": 30,
+    "_note": "defaults of phone_analysis.leaf_deviation.resolve_overlaps_by_depth"
+  },
+  "crf": {
+    "_note": "CLI addendum 2026-12-08, owner option a: dense CRF (SimpleCRF densecrf) inside the YOLO leaf box, after step 3, before step 4 and the overlap rule. Tested on Kaggle 2026-12-08 (three settings); owner chose P1 for model2_default.",
+    "params": {
+      "P1": [
+        10.0,
+        80.0,
+        13.0,
+        3.0,
+        3.0,
+        5
+      ],
+      "P2": [
+        5.0,
+        50.0,
+        10.0,
+        3.0,
+        3.0,
+        5
+      ],
+      "P3": [
+        10.0,
+        80.0,
+        13.0,
+        3.0,
+        3.0,
+        10
+      ]
+    },
+    "_params_order": "w1 (appearance weight), alpha (appearance position sd, px), beta (appearance colour sd, RGB), w2 (smoothness weight), gamma (smoothness sd, px), iterations",
+    "guard_prob": 0.7,
+    "_guard_note": "other leaves' confident pixels (SAM probability > 0.7, the upper end of the best setting's uncertain band 0.3-0.7) are fixed background for this leaf; not a new threshold, reused from the band"
+  },
+  "model2_default": {
+    "_note": "Owner decision 2026-12-08: used only in the individual-plant flow (model2/raw_extract leaf masks), default on only on Kaggle for now (owner 2026-12-08: KAGGLE_KERNEL_RUN_TYPE set and FARM_MASK_REFINE unset = inbox; elsewhere default off; an explicit value wins). The app and model1 keep FARM_MASK_REFINE default off. Overlap rule kept as before (score, leaf_deviation.resolve_overlaps).",
+    "label": "steps 1+2+3 (neg centres, band 0.3-0.7, k 4) + CRF P1 + step 4, overlap score",
+    "neg": "centres",
+    "band": [
+      0.3,
+      0.7
+    ],
+    "k": 4,
+    "crf": "P1",
+    "overlap_rule": "score"
+  }
+}

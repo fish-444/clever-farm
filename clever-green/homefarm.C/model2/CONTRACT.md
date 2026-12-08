@@ -22,7 +22,7 @@ Every number below marked *(recorded)* was read from an existing run folder; eve
 
 - Output is raw measurement only. No health score, grade, diagnosis, cause, advice, and no pixel class such as yellow / brown / abnormal. `pattern_or_sheen` and `shade_or_dark` appear only as excluded fractions.
 - v1 is **Alocasia-only**. A photo judged not Alocasia returns `status: "not_alocasia"` and nothing else (how it is judged: O3).
-- Switches: `FARM_RAW_EXTRACT=on|off` (default `off`), `FARM_RAW_EXTRACT_TIER=core|extended` (default `core`). `FARM_ENGINE`, `FARM_LEAF_MASK`, `FARM_ORGAN` keep their meaning. With the new switch off the app behaves exactly as today.
+- Switches: `FARM_RAW_EXTRACT=on|off` (default `off`), `FARM_RAW_EXTRACT_TIER=core|extended` (default `core`). `FARM_ENGINE`, `FARM_LEAF_MASK`, `FARM_ORGAN` keep their meaning. With the new switch off the app behaves exactly as today. `FARM_MASK_REFINE` (owner 2026-12-08): in raw_extract the leaf masks are refined by default **on Kaggle only** for now (owner 2026-12-08; elsewhere unset = `off`; unset on Kaggle = `inbox`: SAM steps 1+2+3, dense CRF P1, hole fill, then the existing score overlap rule; `refine_config.json` `model2_default`; needs SimpleCRF); `=off` gives the old SAM box masks. The app and model1 keep their default `off`.
 - Existing files under `data/`, `runs/`, `models/`, `_ref/` are read-only. Existing code is wrapped, not re-implemented.
 - All geometry is **projected 2D image geometry**. Physical units appear only with calibration evidence (none exists today → no cm anywhere).
 - Depth: Depth Anything V2 **Small** only.
