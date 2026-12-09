@@ -1103,3 +1103,4 @@ Phase 0 조사(코드 변경 없음) 뒤 소유자 답. 근거: CPU 실측(2576 
     - 데모로 내려가기 테스트: 이제 homefarm.C 패키지 대신 가중치를 숨깁니다.
     - `MAX_PIXELS` 테스트: 이제 `service` 쪽을 바꿉니다.
   - homefarm.C `tests` 251 통과.
+- 2026-12-09 추가: 소유자 결정 — Gemini Flash 선별은 하지 않는다. `hfc-oi-gemini-select-261208` 은 v1(APPROVED=False, 점검만) 상태로 두고 더 돌리지 않음.

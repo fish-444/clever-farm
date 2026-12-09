@@ -83,3 +83,5 @@
 - 평가 기록: `SHAPE_PHASE0.md` (9절과 그 뒤), `KAGGLE_RUNS.md`
 - 결정: `homefarm.C/docs/decisions.md` C50·C51, `홈팜/docs/90_결정기록.md` D-012
 - 노트북: `notebooks/hfc-inat-shapes-261207`, `hfc-shape-sheets-261207`, `hfc-shape-suggest-261207`, `hfc-shape-check30-261208`, `hfc-shape-export-261208`
+
+2026-12-09: Gemini selection dropped by the owner. The notebook folder and Kaggle kernel v1 (guard only) are kept, not run.

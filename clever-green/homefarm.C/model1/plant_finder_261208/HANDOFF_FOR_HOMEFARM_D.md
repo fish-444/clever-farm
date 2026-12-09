@@ -5,7 +5,8 @@ For a homefarm.D session. Facts only; nothing in D was changed. Decisions: `home
 ## 1. What it is
 A YOLO11s detector, one class `canopy`, that boxes every plant in a photo. It is step 1 of the C51 flow:
 photo -> **plant finder** boxes -> crop per box -> BioCLIP 2 + logistic shape suggestion (C50, auto at score >= 0.5)
--> one measurement model per confirmed shape (today: the v14 canopy / leaf models), run inside that box only.
+-> one measurement model per confirmed shape (today: the v14 canopy / leaf models). Under R1 (§5) the boxes are used
+only to find plants and assign slots; size is measured from the W-P photo with v14 canopy.
 The existing `canopy_detector_v14` stays as it is (D's `/v1/scan` copy is untouched). The plant finder does not replace it.
 
 ## 2. State (2026-12-08)
@@ -34,12 +35,17 @@ mAP50 / mAP50-95 for the new model vs v14 on: (a) new test split, (b) v14 fold-1
 on the 19 unseen fold-1 shelf photos and on all 116 (partly seen in training).
 Output file: `result_plant_finder_v1.json` in the kernel output.
 
-## 5. Open for the owner (not decided here)
-- whether D's shelf scan (W-S) uses the plant finder, v14 canopy, or both (and in which order);
-- conf / iou thresholds for the plant finder; pot-in-box vs v14 no-pot boxes;
-- registering the weights and copying them to D (D's M1 copy + sha256 check would apply);
-- YOLO AGPL licence question; dataset `commercial_ok = unknown`.
+## 5. Decided (R1, 2026-12-08: D95–D98, C53, `homefarm.C/docs/handoff_r1_realign_2026-12-08.md`)
+- O11 = (c): plant finder behind a switch, **default v14**. The switch is not built yet.
+- Plant finder boxes are only for finding plants and assigning slots in W-S. **Size comes only from the W-P v14
+  canopy**, so the pot-in-box difference (§3) does not reach any measured size.
+- Licence: record `licence` / `dataset_licence` / `commercial_ok` only (`docs/model_list.md` §11); use stays
+  non-commercial; `commercial_ok = yes` only where the licence text allows it, else `unknown`. No judgement.
 
-## 6. Files
+## 6. Still open for the owner
+- conf / iou thresholds for the plant finder (until decided: the v14 values above, as named placeholders);
+- registering the weights and copying them to D (D's M1 copy + sha256 check would apply).
+
+## 7. Files
 `homefarm.C/model1/plant_finder_261208/`: `prepare_plant_det_v1.py` (inventory, remap, sheet), `make_notebook.py`
 -> `train_plant_finder_v1.ipynb` + `kernel-metadata.json`, `inventory.json`, `class_map.csv`, `leaks.csv`, `sheet_30.csv`.

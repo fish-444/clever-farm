@@ -13,10 +13,11 @@ SETTINGS = '''APPROVED = True           # owner 2026-12-08: "coco_yolo11s ... ьз
 INIT = "coco_yolo11s"     # owner choice 2026-12-08; other: "canopy_v14" (v14 fold-1 weights) or "coco_yolo11s"
 MIX_ALOCASIA = True       # True: add v14 fold-1 train photos (140); False: new dataset only
 IMGSZ = 1024              # v14 setting; the new images are 640x640 (Roboflow stretch), so they are upscaled
+TRAIN_HOURS = 10          # placeholder (not an owner number): stop training after this many hours so eval fits in the Kaggle 12 h limit
 '''
 
 CODE = r'''assert APPROVED, "owner approval needed: set APPROVED = True"
-import glob, hashlib, json, os, shutil, subprocess, sys
+import glob, hashlib, json, os, shutil, subprocess, sys, time
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "ultralytics==8.4.216"], check=True)
 from ultralytics import YOLO
 
@@ -47,7 +48,7 @@ for item in v14["images"]:  # v14 files must match the manifest
     assert sha(f"{v14_dir}/{item['name']}.jpg") == item["sha256"], item["name"]
 
 # Ultralytics finds labels by replacing /images/ with /labels/
-DATA = f"{WORK}/data"
+DATA = "/tmp/hfc/data"  # outside /kaggle/working so the output holds only results + weights
 for src, names in ((new_dir, [n["name"] for s in new["splits"].values() for n in s]), (v14_dir, [i["name"] for i in v14["images"]])):
     for n in names:
         for kind, ext in (("images", ".jpg"), ("labels", ".txt")):
@@ -56,7 +57,7 @@ for src, names in ((new_dir, [n["name"] for s in new["splits"].values() for n in
 
 
 def yaml(name, names, val=None):
-    d = f"{WORK}/lists/{name}"
+    d = f"/tmp/hfc/lists/{name}"
     os.makedirs(d, exist_ok=True)
     for part, items in (("train", names), ("val", names if val is None else val)):
         open(f"{d}/{part}.txt", "w").write("\n".join(f"{DATA}/images/{n}.jpg" for n in items) + "\n")
@@ -72,6 +73,22 @@ sets = {"a_new_test": yaml("a_new_test", split["test"]), "b_v14_fold1_val": yaml
 args = dict(v14["train_args"])
 args.update(imgsz=IMGSZ, batch=8)
 model = YOLO(W_FOLD1 if INIT == "canopy_v14" else "yolo11s.pt")
+T0 = time.time()
+
+
+def save(stage, **extra):  # partial result after every step, so a stopped run still leaves something
+    json.dump({"stage": stage, "INIT": INIT, "MIX_ALOCASIA": MIX_ALOCASIA, "IMGSZ": IMGSZ, "train_images": len(train),
+               "train_args": args, "hours": round((time.time() - T0) / 3600, 2), "status": "unregistered", **extra},
+              open(f"{WORK}/result_plant_finder_v1.json", "w"), indent=1)
+
+
+def on_epoch(trainer):  # last.pt + results.csv are already written each epoch under /kaggle/working/run/train
+    save(f"train epoch {trainer.epoch + 1}/{trainer.epochs}")
+    if time.time() - T0 > TRAIN_HOURS * 3600:
+        trainer.stop = True
+
+
+model.add_callback("on_fit_epoch_end", on_epoch)
 model.train(data=d_train, project=f"{WORK}/run", name="train", exist_ok=True, plots=False, **args)
 W_NEW = f"{WORK}/run/train/weights/last.pt"  # v14 used last.pt too
 
@@ -80,8 +97,9 @@ models = {"new": W_NEW, "v14_fold1": W_FOLD1, "v14_final": W_FINAL}
 scores = {}
 for m, w in models.items():
     for s, y in sets.items():
-        r = YOLO(w).val(data=y, imgsz=IMGSZ, batch=8, plots=False, verbose=False)
+        r = YOLO(w).val(data=y, imgsz=IMGSZ, batch=8, plots=False, verbose=False, project="/tmp/hfc/val")
         scores[f"{m}|{s}"] = {"mAP50": round(float(r.box.map50), 4), "mAP50_95": round(float(r.box.map), 4)}
+        save("eval a/b", map=scores)
 
 
 # ---- (c): shelf photos (>= 2 human canopy boxes in v14): found / merged / split vs the human count
@@ -130,12 +148,11 @@ shelf_counts = {"note": f"shelf = v14 photos with >= 2 human canopy boxes: {len(
 for m in ("new", "v14_fold1"):
     shelf_counts[f"{m}|c_fold1_val"] = count(models[m], shelf_val)
     shelf_counts[f"{m}|c_all_shelf"] = count(models[m], shelf)
+    save("eval c", map=scores, shelf=shelf_counts)
 shelf_counts["v14_final|c_all_shelf (trained on all)"] = count(W_FINAL, shelf)
 
-result = {"INIT": INIT, "MIX_ALOCASIA": MIX_ALOCASIA, "IMGSZ": IMGSZ, "train_images": len(train), "train_args": args,
-          "map": scores, "shelf": shelf_counts, "weights": W_NEW, "status": "unregistered"}
-json.dump(result, open(f"{WORK}/result_plant_finder_v1.json", "w"), indent=1)
-print(json.dumps(result, indent=1))
+save("done", map=scores, shelf=shelf_counts, weights=W_NEW)
+print(open(f"{WORK}/result_plant_finder_v1.json").read())
 '''
 
 nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"}},
