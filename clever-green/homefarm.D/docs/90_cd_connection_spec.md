@@ -45,7 +45,7 @@
 | # | 끊김 (gaps.csv id) | 지금 | 닫는다는 것 | 막는 것·질문 | 크기 |
 |---|---|---|---|---|---|
 | B1 | 작물 판별 — `d.field.crop_type`, `d.field.crop_prob`, `c.model.bioclip2` | D 는 늘 `other` / `null`. BioCLIP 2 는 Kaggle 노트북에서만, "등록에 쓰지 않음" (`model1/data_plan/USE_DECISION.md`) | 항목마다 `crop_type`·`crop_prob` 를 모델이 채움 | 작물 모델이 아직 없음 (model1 은 자료 계획 단계). 비상업 전용 결정 (USE_DECISION 2026-12-06) 과 앱 공개의 관계 | L |
-| B2 | 잎 단계 — `c.field.stage_leaves`, `c.field.stage_source`, `c.ext.roboflow_stage`, `c.model.leaf_stage_local` | C 앱만 Roboflow 로 단계 표시. 로컬 분류기는 문서에만 (불러오는 코드 없음) | D 항목에 새순·성엽·노엽 수 | Roboflow 이면 서버에 키 필요 (지금 D 서버는 키 없음 원칙). 로컬 분류기면 등록·채점 먼저 | M |
+| B2 | 잎 단계 — `c.field.stage_leaves`, `c.field.stage_source`, `c.ext.roboflow_stage`, `c.model.leaf_stage_local` | 2026-12-09 (D114): 공용 측정 코드가 로컬 분류기로 단계를 붙임 (기본). Roboflow 는 옵션. D 답·화면에는 단계별 수가 아직 없음 | D 항목에 새순·성엽·노엽 수 | Roboflow 이면 서버에 키 필요 (지금 D 서버는 키 없음 원칙). 로컬 분류기면 등록·채점 먼저 | M |
 | B3 | 잎 마스크·자기 편차 — `c.model.sam21_base_plus`, `d.table.observations` (쓰는 곳 없음) | C 앱에서 `FARM_LEAF_MASK=sam` 일 때만. D 에 받을 표(`observations`)는 있으나 쓰는 코드 없음 | 스캔 뒤 식물별 측정값을 `observations` 에 시계열로 | SAM 은 323 MB·느림 → 스캔 즉시 vs 뒤에서. D64 와 충돌하는지. C 인계(2026-12-08): 잎 상자 안 다듬기 + dense CRF 는 model2 raw_extract 에서만, Kaggle 에서만 on(`homefarm.C/docs/d_handoff_leaf_mask_refine.md`, O12) | L |
 | B4 | 기관·깊이 (D29 계획) — `c.code.organ_pipeline -> d.code.scan_route` (unverified), `c.model.depth_v2_small` | 문서에만 있는 연결 | `homefarm-c-organ-scan-1` JSON 을 D 가 받음 | 값이 모두 "제안·미검증" 표시. 화면에 무엇을 보일지 정해야 함 | L |
 | B5 | 원시 추출 — `c.field.raw_extract`, `d.table.leaves` (쓰는 곳 없음), K2·G4·DINOv2 | model2 에서만, C 앱은 경로만 남김 | 잎 낱개 기록을 D `leaves` 표에 | 미등록 가중치 K2·G4 를 그대로 쓸지 (등록 먼저?). 사진당 약 3 GB | L |
@@ -110,9 +110,11 @@ B10, B11 : 독립
   1. 옮기기 전 C 주소 (`fixtures/measure_golden_before.json`)
   2. 옮긴 뒤 C 주소
   3. D 주소
-- 잎 단계 스위치 `LEAF_STAGE_PROVIDER = roboflow (기본) | off` (`local` 은 자리만 있음, off 로 처리).
-  - 키 없음·네트워크 실패·off 일 때도 측정은 200 으로 돌아옵니다.
-  - 이때 `stage_status` 는 `no_key | network_error | off` 입니다.
+- 잎 단계 스위치 `LEAF_STAGE_PROVIDER = local (기본) | roboflow | off` (2026-12-09, D114. 그 전에는 `roboflow` 가 기본이고 `local` 은 자리만 있었음).
+  - `local` = 우리 잎 단계 분류기 (C `phone_analysis/measure/v14.py` `LocalStageClassifier`, 가중치 `CG_MODELS_DIR/leaf_stage_v1/final.pt`). 키·인터넷이 필요 없습니다.
+  - 가중치 없음(해시 다름 포함)·키 없음·네트워크 실패·off 일 때도 측정은 200 으로 돌아옵니다.
+  - 이때 `stage_status` 는 `model_missing | no_key | network_error | off` 입니다.
+  - `/v1/measure` 답에는 아직 단계별 잎 수가 없습니다 (`measured` 는 P1 값만, P2 는 아래 표). 단계는 서버 안에서만 붙고 답에는 `stage_status` 만 나갑니다.
   - 기록 탭은 다른 값과 함께 "잎 단계는 연결 안 됨 / 꺼 둠" 한 줄을 보여 줍니다.
 
 ### 단계 나누기 (각 단계가 끝나면 gaps.csv 의 해당 줄이 사라짐)
@@ -153,3 +155,32 @@ P4 는 식물장 스캔과 달리 사용자가 이미 고른 작물을 쓰므로
 
 고른 끊김마다: ① 계약 변경안 (`contract.ts`·`docs/shelf_scan_contract_draft.md` 필드, 단위) ② 영향 받는 파일 목록 (지도의 노드)
 ③ 통과 기준 (시험 이름) 을 적은 작업 지시서 1개. `devmap/build_map.py` 에 새 엣지 앵커를 넣어, 닫히면 `gaps.csv` 에서 그 줄이 사라지는 것으로 확인.
+
+## 장소 흐름 (2026-12-09, D105–D109)
+
+W-S(식물장 사진) 순서가 바뀜:
+1. 장소 고르기 "어디에 둘까요?" — 지금 장소가 기본, 바꾸면 그 장소의 스캔 화면으로.
+2. 사진 → `/v1/scan` 요청: `shelf_id`, `photo_path`, `plants`, `scan_index`. **`grid` 는 보내지 않음**(D106). 서버는 칸을 나누지 않고 짝짓지 않음: 모든 상자 `match = new_plant`, `missing_now = []`, `grid_trusted = true`. 가장자리 상자는 `needs_check`.
+3. 확인 → `save_shelf_state`(바뀌지 않음). 새 식물 `place_row`·`place_slot` = null.
+4. "같은 장소에 사진 더 추가"로 2번부터 되풀이, "끝내기"에서 `workbenches.photos_per_scan` = 이번에 찍은 사진 수.
+5. 화분 수 확인(D101)은 `wp-scan-pot-count` 를 합친 뒤 이 순서의 2와 3 사이에 들어감.
+
+식물 옮기기: `move_plants(p_plant_ids uuid[], p_to_workbench uuid) → {moved, from}`(D107). 3D 위치는 저장하지 않고 화면에서 계산(D108).
+
+## 등록 전용 출시 흐름 — W-S (2026-12-09, D110·D111)
+
+```
+로그인(카카오) → 장소 고르기("어디에 둘까요?")
+ → 사진(+ 화분 수) → 웹이 긴 변 2048 px JPEG 로 줄여 올림
+ → POST /v1/scan            finder(SCAN_FINDER, 기본 plant_finder — D116) → items[], found_count, count_status, engine.finder
+ → 수 확인(D99, 표시만)
+ → POST /v1/scan/{scan_id}/shapes   {photo_path, items:[{item_id, box}]} → items:[{item_id, shape_top3:[{shape, score}], shape_auto}], shape_model, shape_status
+ → 확인(종류는 늘 확인, 모양 제안은 미리 골라짐) → save_shelf_state(바뀌지 않음, 새 식물은 칸 null)
+ → 장소별 목록 + 3D 자동 배치(D108) → "같은 장소에 사진 더 추가" / "끝내기"(photos_per_scan)
+```
+
+- 새 필드: 스캔 항목 `shape_top3`·`shape_auto`, 스캔 `shape_model`·`shape_status`(웹이 붙여 `scans.result` jsonb 에 저장, 표 변경 없음), `engine.finder`.
+- 모양 단계가 읽는 파일 (D118): `CG_MODELS_DIR/manifest.json` 의 role `shape_probe`(머리, 파일 하나)와 role `shape_embed`(BioCLIP 2, `dir` + `files`). 둘 다 있고 sha256 이 맞아야 `shape_status` 가 `ok`, 아니면 `model_missing`. 내려받지 않음.
+- C 와 나누는 코드: `phone_analysis/shape_suggest.py`. `homefarm.C/docs/app_api.md` 의 계약 필드는 바뀌지 않음.
+- 등록 전용 출시에서 쓰지 않는 것: `/v1/measure`, SAM, Roboflow 잎 단계, `LEAF_STAGE_PROVIDER`.
+- **사진마다 찾기 모델 (D113):** `/v1/scan` 요청에 `plant_kind = foliage | other`(선택). 지금은 둘 다 plant finder (D115). 웹은 이 필드를 보내지 않음(D116), 없으면 `SCAN_FINDER`.

@@ -12,9 +12,12 @@ import {
   applyScan,
   autoName,
   canUndo,
+  countFields,
+  countNote,
   initialState,
   itemReason,
   ownerAction,
+  parsePots,
   resolveMissing,
   restorePlant,
   summarize,
@@ -30,9 +33,27 @@ const GH = "gh-a";
 const plant = (s: DemoState, id: string) => s.plants.find((p) => p.plant_id === id);
 const byId = (ps: Plant[]) => [...ps].sort((a, b) => a.plant_id.localeCompare(b.plant_id));
 
-function scan1() {
-  return applyScan(initialState(fixture), GH, fixture.scans[0], T0);
+/** Old data (before D106): plants made by a scan kept the item's row/slot. The slot tests below start from that. */
+function withOldSlots(r: ReturnType<typeof applyScan>) {
+  for (const st of r.state.scans.find((x) => x.scan_id === r.scanId)!.items) {
+    const p = r.state.plants.find((x) => x.plant_id === st.plant_id && st.created_plant);
+    if (p) Object.assign(p, { row: st.row, slot: st.slot });
+  }
+  return r;
 }
+
+function scan1() {
+  return withOldSlots(applyScan(initialState(fixture), GH, fixture.scans[0], T0));
+}
+
+describe("places flow (D106)", () => {
+  it("a scan registers new plants in the place with no slot", () => {
+    const { state } = applyScan(initialState(fixture), GH, fixture.scans[0], T0);
+    const made = state.plants.filter((p) => p.created_by_scan);
+    expect(made.length).toBeGreaterThan(0);
+    expect(made.every((p) => p.greenhouse_id === GH && p.row === null && p.slot === null)).toBe(true);
+  });
+});
 
 describe("scan apply and summary", () => {
   it("counts auto / needs_check / missing from scan 1", () => {
@@ -53,7 +74,7 @@ describe("scan apply and summary", () => {
     const { state, scanId } = applyScan(initialState(fixture), GH, scan, T0);
     const st = state.scans.find((r) => r.scan_id === scanId)!.items[5];
     expect(st.mark).toBe("needs_check");
-    expect(itemReason(state.plants, scan.items[5], st).text).toContain("종류 확인 필요");
+    expect(itemReason(state.plants, scan.items[5], st).text).toContain("어떤 작물인지");
   });
 });
 
@@ -79,7 +100,7 @@ describe("no crop classifier (crop_type other, crop_prob null)", () => {
     for (const st of fresh) {
       const it = scan.items.find((x) => x.item_id === st.item_id)!;
       expect(st).toMatchObject({ mark: "needs_check", crop: null, plant_id: null });
-      expect(itemReason(state.plants, it, st).text).toContain("종류 확인 필요");
+      expect(itemReason(state.plants, it, st).text).toContain("어떤 작물인지");
     }
     expect(state.plants).toHaveLength(before.plants.length);
   });
@@ -280,5 +301,49 @@ describe("FixtureRepository", () => {
     expect(await r.startScan(GH, null)).toBe("scan-002-2");
     const again = new FixtureRepository(async () => fixture, storage);
     expect((await again.listScans(GH)).map((x) => x.scan_id)).toEqual(["scan-002-2", "scan-002", "scan-001"]);
+  });
+});
+
+describe("typed pots in this photo (D99, U1 flag only)", () => {
+  it("accepts a whole number 1-99 and treats anything else as not valid", () => {
+    expect(["1", " 7 ", "99"].map(parsePots)).toEqual([1, 7, 99]);
+    expect(["", "0", "100", "3.5", "-2", "abc", "1e1"].map(parsePots)).toEqual([null, null, null, null, null, null, null]);
+  });
+
+  it("has the server's four statuses", () => {
+    expect(countFields(null, [1, 2])).toEqual({ expected_pots: null, found_count: 2, count_status: "not_given" });
+    expect(countFields(2, [1, 2]).count_status).toBe("match");
+    expect(countFields(3, [1, 2]).count_status).toBe("fewer");
+    expect(countFields(1, [1, 2]).count_status).toBe("more");
+  });
+
+  it("says one line only when the count differs", () => {
+    const scan = fixture.scans[0];
+    expect(countNote(scan)).toBeNull(); // older scans have no count fields
+    expect(countNote({ ...scan, ...countFields(null, [1]) })).toBeNull();
+    expect(countNote({ ...scan, ...countFields(1, [1]) })).toBeNull();
+    expect(countNote({ ...scan, ...countFields(5, [1, 2, 3]) })).toBe("화분 5개 중 3개를 찾았어요. 빠진 화분을 눌러 알려 주세요");
+    expect(countNote({ ...scan, ...countFields(2, [1, 2, 3]) })).toBe("화분이 2개라고 하셨는데 3개를 찾았어요. 아닌 것을 지워 주세요");
+  });
+
+  it("demo: keeps the typed number with the scan and leaves the items as they were", async () => {
+    const r = new FixtureRepository(async () => fixture, null, () => new Date(T0));
+    const id = await r.startScan(GH, null, 99);
+    const rec = (await r.getScan(id))!;
+    expect(rec.scan.expected_pots).toBe(99);
+    expect(rec.scan.count_status).toBe("fewer");
+    // the demo adds made-up shape suggestions (D110); everything else is the fixture's
+    expect(rec.scan.items.map(({ shape_top3, shape_auto, ...it }) => (void shape_top3, void shape_auto, it))).toEqual(fixture.scans[0].items);
+    const plain = await new FixtureRepository(async () => fixture, null, () => new Date(T0)).startScan(GH, null);
+    expect(plain).toBe("scan-001");
+  });
+
+  it("scan form: optional number field with a number keypad, sent with the scan", () => {
+    const src = readFileSync(join(__dirname, "../../components/scan/scan-new.tsx"), "utf8");
+    expect(src).toContain("사진 속 화분 수");
+    expect(src).toMatch(/inputMode="numeric"/);
+    expect(src).toContain("scanInto(getRepository(), greenhouseId, photo, parsePots(pots), old)");
+    const result = readFileSync(join(__dirname, "../../components/scan/scan-result.tsx"), "utf8");
+    expect(result).toContain("countNote(rec.scan)");
   });
 });

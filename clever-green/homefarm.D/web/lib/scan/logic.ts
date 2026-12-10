@@ -9,8 +9,10 @@ import type {
   Scan,
   ScanItem,
   ScanRecord,
+  ShapesAnswer,
   ShelfScanFixture,
 } from "./contract";
+import { checkMove } from "./place";
 import { asChoice, cropFromContract, cropShort, UNDO_WINDOW_HOURS, type CropChoice } from "./crops";
 
 export interface DemoState {
@@ -146,8 +148,8 @@ function bind(s: DemoState, rec: ScanRecord, st: ItemState, target: string, c: C
       crop: st.crop,
       plant_status: null,
       cultivar_name: null,
-      row: st.row,
-      slot: st.slot,
+      row: null, // D106: no slots; the 3D places plants by registration order
+      slot: null,
       status: "active",
       archived_at: null,
       archived_reason: null,
@@ -432,7 +434,7 @@ export function updatePlant(
 
 /** One-line reason and the choices that fit, for a needs_check item. No fixed numbers: the weakest part wins. */
 export function itemReason(plants: Plant[], it: ScanItem, st: ItemState): { text: string; choices: Choice[] } {
-  if (st.crop == null) return { text: "종류 확인 필요 — 어떤 작물인지 골라 주세요", choices: ["crop", "not_plant"] };
+  if (st.crop == null) return { text: "어떤 작물인지 골라 주세요", choices: ["crop", "not_plant"] };
   if (it.association === "pot_without_canopy")
     return { text: "화분은 보이는데 식물이 잘 안 보여요", choices: ["confirm", "not_plant"] };
   if (it.match === "ambiguous") {
@@ -457,4 +459,98 @@ export function itemReason(plants: Plant[], it: ScanItem, st: ItemState): { text
     association: { text: "어느 화분의 식물인지 확실하지 않아요", choices: ["confirm", "place", "not_plant"] },
   } satisfies Record<string, { text: string; choices: Choice[] }>;
   return byPart[weakest];
+}
+
+/** D104: what changed since the previous scan of the same place (plants seen, leaves counted). */
+export function compareWithLast(rec: ScanRecord, prev: ScanRecord | undefined) {
+  if (!prev) return null;
+  const seen = (r: ScanRecord) => r.items.filter((x) => x.mark !== "excluded").map((x) => x.item_id);
+  const leaves = (r: ScanRecord) => {
+    const ids = new Set(seen(r));
+    const counts = r.scan.items.filter((it) => ids.has(it.item_id)).map((it) => it.leaf_count);
+    return counts.some((c) => c != null) ? counts.reduce<number>((a, c) => a + (c ?? 0), 0) : null;
+  };
+  const [lNow, lPrev] = [leaves(rec), leaves(prev)];
+  return {
+    prevAt: prev.applied_at,
+    plantsDiff: seen(rec).length - seen(prev).length,
+    leavesDiff: lNow != null && lPrev != null ? lNow - lPrev : null,
+  };
+}
+
+/** D107: plants go to another place, with no slot, at the end of its 3D row (placed_at). Records stay as they are. */
+export function movePlantsTo(s0: DemoState, plantIds: string[], to: string, now: string): { state: DemoState; from: string[] } {
+  const s = structuredClone(s0);
+  checkMove(s, plantIds, to);
+  const from = new Set<string>();
+  for (const id of plantIds) {
+    const p = plantOf(s, id)!;
+    if (p.greenhouse_id === to) continue;
+    from.add(p.greenhouse_id);
+    log(s, { now, scan_id: null, item_id: null }, id, "greenhouse_id", p.greenhouse_id, to);
+    p.greenhouse_id = to;
+    p.row = null;
+    p.slot = null;
+    p.placed_at = now;
+  }
+  return { state: s, from: [...from] };
+}
+
+// ---- typed "pots in this photo" (D99, U1: flag only — the boxes never change) ----
+
+export const MAX_POTS = 99;
+
+/** The field's text -> a whole number 1–99, or null (empty or not valid). Same range as the server. */
+export function parsePots(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,2}$/.test(t)) return null;
+  const n = Number(t);
+  return n >= 1 && n <= MAX_POTS ? n : null;
+}
+
+/** Same rule as the server (api/scan_stub.py count_fields). The demo has no server, so it uses this. */
+export function countFields(expected: number | null, items: unknown[]): Pick<Scan, "expected_pots" | "found_count" | "count_status"> {
+  const found = items.length;
+  const status = expected == null ? "not_given" : found === expected ? "match" : found < expected ? "fewer" : "more";
+  return { expected_pots: expected, found_count: found, count_status: status };
+}
+
+/** One line when the typed count and the plants found differ; null otherwise. Wording is the owner's (D99). */
+export function countNote(scan: Scan): string | null {
+  const n = scan.expected_pots;
+  const m = scan.found_count;
+  if (n == null || m == null) return null;
+  if (scan.count_status === "fewer") return `화분 ${n}개 중 ${m}개를 찾았어요. 빠진 화분을 눌러 알려 주세요`;
+  if (scan.count_status === "more") return `화분이 ${n}개라고 하셨는데 ${m}개를 찾았어요. 아닌 것을 지워 주세요`;
+  return null;
+}
+
+/** D110: put the shape answer on the scan's items (suggestions only: crop stays not chosen until the owner confirms). */
+export function withShapes(scan: Scan, answer: ShapesAnswer): Scan {
+  const by = new Map(answer.items.map((x) => [x.item_id, x]));
+  return {
+    ...scan,
+    shape_model: answer.shape_model,
+    shape_status: answer.shape_status,
+    items: scan.items.map((it) => {
+      const hit = by.get(it.item_id);
+      return hit ? { ...it, shape_top3: hit.shape_top3, shape_auto: hit.shape_auto } : it;
+    }),
+  };
+}
+
+/** Archive reason of plants replaced by "전부 다시 등록" (D117). They stay restorable with their records. */
+export const RESCAN_REASON = "다시 등록";
+
+/**
+ * One photo into a place (D117). `replace` = the plants that were there before, when the owner chose
+ * "전부 다시 등록": they are archived after the new scan is saved, so a failed scan changes nothing.
+ */
+export async function scanInto(
+  repo: { startScan(g: string, photo: Blob | null, pots?: number | null): Promise<string>; archivePlant(id: string, reason: string): Promise<void> }, greenhouseId: string, photo: Blob | null, expectedPots: number | null, replace: string[] = [],
+): Promise<string> {
+  const scanId = await repo.startScan(greenhouseId, photo, expectedPots);
+  // shortcut: an archive that fails leaves that old plant in the list (visible, the owner can archive it); no retry here.
+  for (const id of replace) await repo.archivePlant(id, RESCAN_REASON).catch(() => {}); // one at a time: each save bumps the place version
+  return scanId;
 }

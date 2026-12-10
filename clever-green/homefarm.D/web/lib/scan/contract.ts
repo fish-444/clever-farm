@@ -36,7 +36,24 @@ export interface ScanItem {
   registration_status: RegistrationStatus;
   registered_by: RegisteredBy;
   leaf_count?: number | null; // D-side addition (real engine, D68): leaf v14 boxes whose centre is in canopy_box
+  /** Shape step (D110): top 3 from POST /v1/scan/{id}/shapes; shape_auto = top-1 when its score >= 0.5, else null. */
+  shape_top3?: ShapeScore[];
+  shape_auto?: string | null;
 }
+
+export interface ShapeScore {
+  shape: string;
+  score: number;
+}
+
+/** Answer of POST /v1/scan/{scan_id}/shapes. "unreachable" is set by the web when the call itself failed. */
+export interface ShapesAnswer {
+  shape_model: string | null;
+  shape_status: "ok" | "model_missing" | "unreachable";
+  items: { item_id: string; shape_top3: ShapeScore[]; shape_auto: string | null }[];
+}
+
+export type CountStatus = "match" | "fewer" | "more" | "not_given";
 
 export interface Scan {
   scan_id: string;
@@ -45,13 +62,22 @@ export interface Scan {
   taken_at: string;
   shelf_id: string; // one greenhouse = one shelf: this is the greenhouse (workbench) id
   engine: Record<string, string>;
+  shape_model?: string | null; // D110
+  shape_status?: ShapesAnswer["shape_status"];
   items: ScanItem[];
   missing_now: string[];
   grid_trusted?: boolean; // D-side addition (D69): false = an empty shelf edge may have shifted places; absent = true
+  // D-side addition (D99, U1 flag only): the owner's typed "pots in this photo", echoed with the items found
+  expected_pots?: number | null;
+  found_count?: number;
+  count_status?: CountStatus; // absent = not_given (older scans)
   summary: { by_status: Record<string, number>; by_match: Record<string, number> };
 }
 
 // ---- D-side additions, to confirm with C ----
+
+/** D103: what a place looks like (icon, 3D or card). */
+export type PlaceKind = "shelf" | "window";
 
 export interface Greenhouse {
   id: string;
@@ -61,6 +87,12 @@ export interface Greenhouse {
   width_cm: number | null;
   depth_cm: number | null;
   light: string;
+  /** D102/D103: a greenhouse is a named place; missing = shelf. */
+  kind?: PlaceKind;
+  /** Archived places stay readable but take no new plants. */
+  archived_at?: string | null;
+  /** Photos the owner took of this place last time (recommendation only). */
+  photos_per_scan?: number | null;
 }
 
 export type PlantStatus = "active" | "archived";
@@ -80,6 +112,9 @@ export interface Plant {
   archived_reason: string | null;
   registered_by: RegisteredBy;
   created_by_scan: string | null;
+  /** 3D order (D108): when the plant was registered, and when it last moved to its place. */
+  created_at?: string | null;
+  placed_at?: string | null;
 }
 
 /** One owner change: one field, old and new value. Kept forever (C learns only from owner-confirmed values). */

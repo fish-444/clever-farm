@@ -46,10 +46,14 @@ function SheetContent({
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  const popup = React.useRef<HTMLDivElement>(null)
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
+        ref={popup}
+        // focus starts on the title, so a screen reader says where it is before the first control
+        initialFocus={() => popup.current?.querySelector<HTMLElement>("[data-slot=sheet-title]") ?? true}
         data-slot="sheet-content"
         data-side={side}
         className={cn(
@@ -104,8 +108,9 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
+      tabIndex={-1}
       className={cn(
-        "font-heading text-base font-medium text-foreground",
+        "font-heading text-base font-medium text-foreground outline-none",
         className
       )}
       {...props}

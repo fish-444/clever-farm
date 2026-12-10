@@ -11,7 +11,7 @@ How it is "from the code"
   in code; an edge whose evidence is a doc or a comment-only promise is marked ``doc=True`` -> verified false.
 - Inventory is discovered by scanning: env switches, FastAPI routes, *.pt weights (size + sha256, read only),
   registry entries, Supabase tables and their writers, contract fields vs C fields.
-- ``lane`` is computed: ``app`` = reachable by data edges from the D entries (d.input.photo, d.input.plant_photo);
+- ``lane`` is computed: ``app`` = reachable by data edges from the D entries (d.input.photo, d.input.plant_photo, d.input.place_picker, d.input.move_button);
   ``side_track`` = model1 / model2 / runs scripts; everything else ``unreached``.
 
 Never read: farm_env.*, api.txt, .env* (secrets). Nothing is executed, no weights are loaded.
@@ -101,6 +101,12 @@ def weight_info(rel: str) -> dict:
 # node: id, kind, label, source_name, group, anchor (file, regex), entry, extra
 F = {   # short file names
     "scan_new": f"{D}/web/components/scan/scan-new.tsx",
+    "gview": f"{D}/web/components/scan/greenhouse-view.tsx",
+    "layout": f"{D}/web/lib/scan/layout.ts",
+    "shape_route": f"{D}/api/shape_route.py",
+    "shape_suggest": f"{C}/phone_analysis/shape_suggest.py",
+    "release_ts": f"{D}/web/lib/release.ts",
+    "place_flow_sql": f"{D}/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql",  # move_plants (D107)
     "backend": f"{D}/web/lib/scan/backend-repository.ts",
     "store": f"{D}/web/lib/scan/supabase-store.ts",
     "prepare": f"{D}/web/lib/scan/prepare-photo.ts",
@@ -147,17 +153,25 @@ POST = r'@app\.post\("{}"\)'
 
 NODES = [
     # ---------------------------------------------------------------- D: web -> Supabase -> scan server
-    ("d.input.photo", "input", "Shelf photo", "scan-new.tsx", "d_web", ("scan_new", r"getRepository\(\)\.startScan\(greenhouseId, photo\)"), "ScanNew",
+    ("d.input.photo", "input", "Shelf photo", "scan-new.tsx", "d_web", ("scan_new", r"scanInto\(getRepository\(\), greenhouseId, photo, parsePots\(pots\), old\)"), "ScanNew",
      {"outputs": ["Blob (image)"]}),
+    ("d.input.place_picker", "input", "어디에 둘까요? (place picker)", "scan-new.tsx", "d_web", ("scan_new", r"<PlaceSheet"), "ScanNew",
+     {"outputs": ["greenhouseId"], "notes": ["D106: replaces the slot step; no grid is sent"]}),
+    ("d.input.move_button", "input", "장소 옮기기", "greenhouse-view.tsx", "d_web", ("gview", r"getRepository\(\)\.movePlants\(ids, to\)"), "PlantsTab",
+     {"outputs": ["plant ids", "target place"], "notes": ["D107: single (plant sheet) or multi-select; 되돌리기 moves back"]}),
+    ("d.code.move_plants", "code", "movePlants  (rpc)", "supabase-store.ts", "d_web", ("store", r'rpc\("move_plants"'), "SupabaseStore.movePlants", {}),
+    ("d.store.move_plants", "store", "move_plants()", "Postgres function", "d_db", ("place_flow_sql", r"create or replace function public\.move_plants"), None, {}),
+    ("d.code.auto_layout", "code", "autoLayout (3D)", "layout.ts", "d_web", ("layout", r"export function autoLayout"), "autoLayout",
+     {"notes": ["D108: registration order, coalesce(placed_at, created_at); ignores x/z/place_row/place_slot"]}),
     ("d.input.plant_photo", "input", "개체 분석", "supabase-records.ts", "d_web", ("records", r'if \(input\.kind === "photo"\)'), "SupabaseRecords.save",
      {"outputs": ["Blob (image)", "plant_id", "taken_on"], "notes": ["W-P entry (D78): one plant, one photo"]}),
     ("d.code.add_photo", "code", "addPhoto", "supabase-records.ts", "d_web", ("records", r"private async addPhoto\("), "SupabaseRecords.addPhoto",
      {"outputs": ["photos row kind=plant", "path"]}),
     ("d.code.measure_call", "code", "measurePlantPhoto  (HTTP)", "measure.ts", "d_web", ("measure_ts", r"export async function measurePlantPhoto"),
-     "POST {NEXT_PUBLIC_MEASURE_URL}/v1/measure", {"outputs": ["observations row", "analysis_status"], "sw": ["d.switch.measure_url"],
+     "POST {NEXT_PUBLIC_MEASURE_URL}/v1/measure", {"outputs": ["observations row", "analysis_status"], "sw": ["d.switch.measure_url", "d.switch.release_web"],
       "notes": ["fire and forget after the record is saved (D79)"]}),
     ("d.code.measure_route", "code", "POST /v1/measure", "scan_engine.py", "d_api", ("engine", POST.format("/v1/measure")), "/v1/measure",
-     {"inputs": ["photo_path", "plant_id", "Bearer token"], "outputs": ["homefarm-c-plant-measure-1", "stage_status"],
+     {"sw": ["d.switch.cg_release"], "inputs": ["photo_path", "plant_id", "Bearer token"], "outputs": ["homefarm-c-plant-measure-1", "stage_status"],
       "notes": ["R1 WP1: the measure address lives on the D server; analyse code = shared homefarm.C phone_analysis/measure (HOMEFARM_C_PATH)",
                 "values only, writes nothing; same values as the old C route (api/tests/test_measure_parity.py)"]}),
     ("c.code.measure_route", "code", "POST /api/v1/measure  (old)", "measure.py", "c_app", ("measure_py", r'@app\.post\("/api/v1/measure"\)'), "/api/v1/measure",
@@ -173,10 +187,11 @@ NODES = [
     ("d.store.bucket_photos", "store", "Storage bucket", "photos", "d_db", ("storage_sql", r"values \('photos'"), "bucket photos", {}),
     ("d.store.photos", "store", "photos table", "public.photos", "d_db", ("core_sql", r"create table public\.photos"), None, {}),
     ("d.code.analyze", "code", "analyze  (HTTP)", "supabase-store.ts", "d_web", ("store", r"async analyze\("), "POST {NEXT_PUBLIC_ANALYSIS_URL}/v1/scan",
-     {"inputs": ["shelf_id", "photo_path", "plants[]", "scan_index", "grid"], "outputs": ["Scan JSON"], "sw": ["d.switch.analysis_url"]}),
+     {"inputs": ["shelf_id", "photo_path", "plants[]", "scan_index", "grid", "expected_pots"], "outputs": ["Scan JSON"], "sw": ["d.switch.analysis_url"]}),
     ("d.code.scan_route", "code", "POST /v1/scan  (real)", "scan_engine.py", "d_api", ("engine", POST.format("/v1/scan")), "/v1/scan",
-     {"inputs": ["EngineRequest"], "outputs": ["Scan JSON"], "sw": ["d.switch.cg_scan_engine"],
-      "notes": ["server only answers, never writes to the database (D64)"]}),
+     {"inputs": ["EngineRequest"], "outputs": ["Scan JSON", "expected_pots", "found_count", "count_status"], "sw": ["d.switch.cg_scan_engine"],
+      "notes": ["server only answers, never writes to the database (D64)",
+                "expected_pots (owner's typed pots in the photo) only sets count_status; boxes never change (U1, D99)"]}),
     ("d.code.scan_stub", "code", "POST /v1/scan  (stub)", "scan_stub.py", "d_api", ("stub", POST.format("/v1/scan")), "/v1/scan",
      {"outputs": ["fixture Scan JSON"], "sw": ["d.switch.cg_scan_engine"], "notes": ["fixture answers, not a model"]}),
     ("d.code.fetch_photo", "code", "storage_fetcher", "scan_engine.py", "d_api", ("engine", r"def storage_fetcher"), "storage_fetcher",
@@ -184,18 +199,25 @@ NODES = [
     ("d.code.open_photo", "code", "open_photo", "scan_engine.py", "d_api", ("engine", r"def open_photo"), "open_photo",
      {"outputs": ["PIL RGB, EXIF upright"]}),
     ("d.code.yolo_engine", "code", "YoloEngine.detect", "scan_engine.py", "d_api", ("engine", r"def detect\(self, image: Image\.Image\)"), "YoloEngine.detect",
-     {"outputs": ["canopies[Det]", "leaves[Box]"], "sw": ["d.switch.cg_models_dir"]}),
+     {"outputs": ["canopies[Det]", "leaves[Box] | None"], "sw": ["d.switch.cg_models_dir", "d.switch.scan_finder", "d.switch.scan_leaf_count"]}),
     ("d.code.read_manifest", "code", "read_manifest", "scan_engine.py", "d_api", ("engine", r"def read_manifest"), "read_manifest",
      {"notes": ["checks each weights file against manifest sha256 at start-up"]}),
     ("d.model.canopy_v14_copy", "model", "Canopy detector v14", "canopy_detector_v14/last.pt (copy)", "d_api",
-     ("engine", r'canopies = self\._run\("canopy", image\)'), "role canopy", {"weights": f"{D_MODELS}/canopy_detector_v14/last.pt",
+     ("engine", r'canopies = self\._run\(role, image\)'), "role canopy", {"weights": f"{D_MODELS}/canopy_detector_v14/last.pt",
       "twin": "canopy_detector_v14"}),
     ("d.model.leaf_v14_copy", "model", "Leaf box detector v14", "leaf_box_detector_v14/last.pt (copy)", "d_api",
      ("engine", r'leaves = \[d\.box for d in self\._run\("leaf", image\)\]'), "role leaf", {"weights": f"{D_MODELS}/leaf_box_detector_v14/last.pt",
       "twin": "leaf_box_detector_v14"}),
     ("d.code.build_scan", "code", "build_scan", "scan_engine.py", "d_api", ("engine", r"def build_scan"), "build_scan",
      {"outputs": ["items[]", "missing_now", "grid_trusted"],
-      "notes": ['crop_type always "other", crop_prob always null in code (no crop classifier)', "pot_box null for every item (no pot model)"]}),
+      "notes": ["D106: grid optional; the web sends none, so no slots and no matching — missing_now, grid_trusted, row/slot deprecated",'crop_type always "other", crop_prob always null in code (no crop classifier)', "pot_box null for every item (no pot model)"]}),
+    ("d.code.shapes_call", "code", "shapes  (HTTP)", "supabase-store.ts", "d_web", ("store", r"async shapes\(scanId: string"), "SupabaseStore.shapes",
+     {"outputs": ["shape_top3", "shape_auto", "shape_status"], "notes": ["D111: shape step right after the finder; a failed call never stops the registration"]}),
+    ("d.code.shapes_route", "code", "POST /v1/scan/{scan_id}/shapes", "scan_engine.py", "d_api", ("engine", r'@app\.post\("/v1/scan/\{scan_id\}/shapes"\)'), "/v1/scan/{scan_id}/shapes",
+     {"outputs": ["items[].shape_top3", "items[].shape_auto", "shape_model", "shape_status"],
+      "notes": ["D111 / D118: probe (manifest role shape_probe) + BioCLIP 2 (role shape_embed), every file sha256-checked, local files only; missing or wrong -> shape_status model_missing, shapes null"]}),
+    ("c.code.shape_suggest", "code", "ShapeSuggester.suggest", "shape_suggest.py", "c_app", ("shape_suggest", r"class ShapeSuggester"), "ShapeSuggester",
+     {"notes": ["shared with D through HOMEFARM_C_PATH; crop = finder box as it is; auto shape at score >= 0.5 (C50)"]}),
     ("d.code.apply_scan", "code", "applyScan", "logic.ts", "d_web", ("logic", r"export function applyScan"), "applyScan", {}),
     ("d.code.save_state", "code", "save  (rpc)", "supabase-store.ts", "d_web", ("store", r'rpc\("save_shelf_state"'), "SupabaseStore.save", {}),
     ("d.store.save_shelf_state", "store", "save_shelf_state()", "Postgres function", "d_db", ("state_sql", r"create or replace function public\.save_shelf_state"), None, {}),
@@ -238,9 +260,17 @@ NODES = [
      {"registry": "leaf_box_detector_v14"}),
     ("c.code.stage_join", "code", "StageJoinDetector", "phone_analysis/measure/v14.py", "c_app", ("pa", r"class StageJoinDetector"), "StageJoinDetector",
      {"sw": ["c.switch.roboflow_key_alocasia", "c.switch.leaf_stage_provider"],
-      "notes": ["R1 WP3: no key / network error / off -> values still returned, stage_status says why"]}),
+      "notes": ["R1 WP3: no key / network error / off -> values still returned, stage_status says why",
+                "2026-12-09 (D114): default provider is local; weights missing or sha256 differs -> stage_status model_missing"]}),
     ("c.ext.roboflow_stage", "external_api", "Roboflow leaf-stage", "find-old-leaf-and-others", "c_app", ("pa", r'"find-old-leaf-and-others"'), "serverless workflow",
-     {"sw": ["c.switch.roboflow_key_alocasia"], "model_doc": ("model_list", r"Roboflow 워크플로 `find-old-leaf-and-others`", "no score of ours")}),
+     {"sw": ["c.switch.roboflow_key_alocasia", "c.switch.leaf_stage_provider"],
+      "model_doc": ("model_list", r"Roboflow 워크플로 `find-old-leaf-and-others`", "no score of ours"),
+      "notes": ["optional since 2026-12-09 (D114): only with LEAF_STAGE_PROVIDER=roboflow, kept for comparison; the deployed app does not call it"]}),
+    ("c.model.leaf_stage_local", "model", "Leaf-stage classifier", "ResNet-18 (runs/261203_leaf_stage_v1)", "c_app", ("pa", r"class LocalStageClassifier"), "LocalStageClassifier",
+     {"sw": ["c.switch.leaf_stage_provider"], "registry": "leaf_stage_classifier_v1",
+      "model_doc": ("model_list", r"잎 단계 분류기 \(ResNet-18", "macro-F1 0.732 (0.671-0.795), 175 photos 5-fold"),
+      "notes": ["2026-12-09 (D114): names the stage of every local leaf box in the app (out of research_frozen for this use only)",
+                "final model on all 175 photos; registered 2026-12-09 (owner yes); weights outside OneDrive, sha256 also pinned in v14.py"]}),
     ("c.ext.roboflow_legacy", "external_api", "Roboflow legacy model", "find-leaf-and-object/1", "c_app", ("prov", r'"find-leaf-and-object/1"'), None,
      {"sw": ["c.switch.roboflow_key"]}),
     ("c.model.local_yolo_fallback", "model", "Local YOLO fallback", "yolov8n.pt (MODEL_PATH)", "c_app", ("prov", r'MODEL_PATH", "yolov8n\.pt"'), None,
@@ -296,34 +326,45 @@ NODES = [
      {"track": "side", "outputs": ["record JSON (schema model2/raw_extract.schema.json)", "array files (npz)"]}),
     ("c.code.bioclip_notebook", "code", "Shape suggester export (C50)", "Kaggle notebook run.py", "c_side", ("bioclip", r'^MODEL_ID, AUTO_CUT, TRAIN_PER_SHAPE = "hf-hub:imageomics/bioclip-2"'), "run.py",
      {"track": "side", "outputs": ["shape_probe.npz", "shape_suggester.json"],
-      "notes": ["runs on Kaggle (installs open_clip there); not imported by any app code yet (server planned)",
+      "notes": ["runs on Kaggle (installs open_clip there); version 4 (CPU) finished 2026-12-09, its shape_probe.npz is what the D server loads",
                 "wild iNaturalist photos excluded (owner 2026-12-08); auto shape when top-1 >= 0.5, else top 3"]}),
     ("c.model.bioclip2", "model", "BioCLIP 2 + shape probe", "imageomics/bioclip-2 + logistic regression", "c_side", ("bioclip", r'^MODEL_ID, AUTO_CUT, TRAIN_PER_SHAPE = "hf-hub:imageomics/bioclip-2"'), None,
-     {"track": "side", "weights": None, "licence": ("bioclip", r'"model_licence": "(MIT)"'),
-      "notes": ["C50 shape suggester: picks one of 20 3D shapes at registration"]}),
+     {"track": "side", "registry": "shape_probe_v2", "licence": ("bioclip", r'"model_licence": "(MIT)"'),
+      "notes": ["C50 shape suggester: suggests one of 18 shapes (all in the web's 20 3D shapes) per finder box at registration",
+                "D118: BioCLIP 2 (registry bioclip2, rev 2957b322, 1.7 GB) is read from local files only (manifest role shape_embed), never downloaded by the server",
+                "D119: probe v2 (captive photos only): owner crops top-1 972/1016, auto at 0.5 956, auto and wrong 9; iNat captive test 6398/6659",
+                "both registered 2026-12-10 (owner yes); Mendeley not checked yet; no number yet on boxes cut from shelf photos",
+                "laptop CPU: about 1.1-1.6 s per box, about 2.5 GB RAM (peak 4 GB at load)"]}),
 
     # ---------------------------------------------------------------- C: other (registered / documented, not on any app path)
     ("c.code.h2_tools", "code", "label proposal tools", "phone_analysis/propose.py", "c_tools", ("propose", r"h2_tomato"), "propose.py", {}),
     ("c.model.h2_tomato", "model", "H2 tomato leaflets", "M1 YOLO11s-seg + SAM 2.1 tiny v5", "c_tools", ("h2", r"def m1_detect"), None,
      {"registry": "h2_tomato", "model_doc": ("model_list", r"`h2_tomato` \(M1", "unscored on phone photos")}),
-    ("c.model.leaf_stage_local", "model", "Leaf-stage classifier", "ResNet-18 (runs/261203_leaf_stage_v1)", "c_tools", ("model_list", r"잎 단계 분류기 \(ResNet-18"), None,
-     {"doc_only": True, "weights": None, "model_doc": ("model_list", r"잎 단계 분류기 \(ResNet-18", "macro-F1 0.732 (0.671-0.795), 175 photos 5-fold")}),
     ("c.model.plant_finder_v1", "model", "Plant finder v1", "YOLO11s, one class canopy", "c_side", ("plant_finder", r'^INIT = "coco_yolo11s"'), None,
-     {"track": "side", "weights": None,
+     {"track": "side", "registry": "plant_finder_v1",
       "notes": ["C52: Roboflow Plant detection model v1 (854 photos, CC BY 4.0, commercial_ok unknown) + 140 v14 Alocasia photos",
                 "step 1 of the C51 flow: boxes every plant -> shape suggestion per box -> measurement model per shape",
                 "boxes often include the pot (17/30 sample); v14 canopy boxes do not",
-                "Kaggle kernel hfc-plant-finder-v1-261208 pushed, result not read; weights unregistered, not in D",
-                "R1 (D95, O11 = c): behind a switch, default v14; switch not built. Boxes only find plants and assign slots; size only from W-P v14 canopy",
-                "open (owner): conf / iou (v14 values as named placeholders until then), registering weights and copying to D; TRAIN_HOURS 10 is a placeholder"]}),
+                "registered 2026-12-09 (owner yes) and in the D models manifest (role plant_finder)",
+                "D116: the D scan server's default finder (SCAN_FINDER=plant_finder; v14 by switch). Boxes only find plants; size only from W-P v14 canopy",
+                "owner photo (14 pots): 12 boxes, overlapping boxes and a missed fern cluster",
+                "open (owner): conf / iou / max_det are named placeholders"]}),
     ("c.model.leaf_box_v2", "model", "Leaf box detector v2", "v2_final.pt", "c_tools", ("model_list", r"\| 잎 상자 탐지기 v2"), None,
      {"doc_only": True, "weights": None, "model_doc": ("model_list", r"\| 잎 상자 탐지기 v2", "AP50-95 0.527 ± 0.066 (v1 retrained 0.514)")}),
 ]
+
+# D110: the W-P (one plant photo) path. Hidden in the registration release, not deleted.
+HIDDEN_IN_REGISTRATION = ["d.input.plant_photo", "d.code.measure_call", "d.code.measure_route", "c.model.sam21_base_plus",
+                          "c.ext.roboflow_stage"]
 
 # switch: id, name, repo, (file, regex with the default in group 1, or None = unset)
 SWITCHES = [
     ("d.switch.cg_scan_engine", "CG_SCAN_ENGINE", "D", ("run_server", r'os\.environ\.get\("CG_SCAN_ENGINE", "(\w*)"\)')),
     ("d.switch.cg_models_dir", "CG_MODELS_DIR", "D", ("run_server", r'os\.environ\.get\("CG_MODELS_DIR"\)()')),
+    ("d.switch.scan_finder", "SCAN_FINDER", "D", ("run_server", r'os\.environ\.get\("SCAN_FINDER", "(\w*)"\)')),
+    ("d.switch.scan_leaf_count", "SCAN_LEAF_COUNT", "D", ("run_server", r'os\.environ\.get\("SCAN_LEAF_COUNT", "(\w*)"')),
+    ("d.switch.cg_release", "CG_RELEASE", "D", ("run_server", r'os\.environ\.get\("CG_RELEASE", "(\w*)"\)')),
+    ("d.switch.release_web", "NEXT_PUBLIC_RELEASE", "D", ("release_ts", r'value === "registration" \? "registration" : "(\w+)"')),
     ("d.switch.measure_url", "NEXT_PUBLIC_MEASURE_URL", "D", ("records", r'process\.env\.NEXT_PUBLIC_MEASURE_URL \?\? "(.*?)"')),
     ("d.switch.analysis_url", "NEXT_PUBLIC_ANALYSIS_URL", "D", ("store", r'process\.env\.NEXT_PUBLIC_ANALYSIS_URL \?\? "(.*?)"')),
     ("c.switch.farm_engine", "FARM_ENGINE", "C", ("prov", r'os\.environ\.get\("FARM_ENGINE", "(.*?)"\)')),
@@ -357,13 +398,13 @@ EDGES = [
      [("measure_ts", r'from\("observations"\)\.insert\(')], {}),
     ("d.code.measure_call", "d.store.photos", ["analysis_status"], [("measure_ts", r'from\("photos"\)\.update\(')], {}),
     # D app path
-    ("d.input.photo", "d.code.start_scan", ["photo Blob"], [("scan_new", r"getRepository\(\)\.startScan\(greenhouseId, photo\)")], {}),
+    ("d.input.photo", "d.code.start_scan", ["photo Blob", "expected_pots (optional)"], [("scan_new", r"scanInto\(getRepository\(\), greenhouseId, photo, parsePots\(pots\), old\)")], {}),
     ("d.code.start_scan", "d.code.upload_scan_photo", ["greenhouseId", "photo"], [("backend", r"this\.store\.uploadScanPhoto\(greenhouseId, photo\)")], {}),
     ("d.code.upload_scan_photo", "d.code.prepare_photo", ["photo Blob"], [("store", r"const prepared = await preparePhoto\(photo\)", r"async uploadScanPhoto")], {}),
     ("d.code.prepare_photo", "d.store.bucket_photos", ["jpeg blob", "path"], [("store", r"storage\.from\(BUCKET\)\.upload\(path, prepared\.blob", r"async uploadScanPhoto")], {}),
     ("d.code.upload_scan_photo", "d.store.photos", ["id", "workbench_id", "kind=scan", "storage_path", "width", "height", "analysis_status=pending"],
      [("store", r'from\("photos"\)\.insert\(\{', r"async uploadScanPhoto")], {}),
-    ("d.code.start_scan", "d.code.analyze", ["shelf_id", "photo_path", "plants[]", "scan_index", "grid"], [("backend", r"answer = await this\.store\.analyze\(request\)")], {}),
+    ("d.code.start_scan", "d.code.analyze", ["shelf_id", "photo_path", "plants[]", "scan_index", "grid", "expected_pots"], [("backend", r"answer = await this\.store\.analyze\(request\)")], {}),
     ("d.code.analyze", "d.code.scan_route", ["EngineRequest JSON", "Authorization: Bearer"],
      [("store", r"/v1/scan`"), ("engine", POST.format("/v1/scan"))], {"gate": ("d.switch.cg_scan_engine", "real")}),
     ("d.code.analyze", "d.code.scan_stub", ["ScanRequest JSON"], [("store", r"/v1/scan`"), ("run_server", r'if kind == "stub":')],
@@ -371,9 +412,19 @@ EDGES = [
     ("d.code.scan_route", "d.code.fetch_photo", ["photo_path", "token"], [("engine", r"image = open_photo\(fetch_photo\(body\.photo_path")], {}),
     ("d.store.bucket_photos", "d.code.fetch_photo", ["photo bytes"], [("engine", r"/storage/v1/object/authenticated/\{BUCKET\}/\{path\}")], {}),
     ("d.code.fetch_photo", "d.code.open_photo", ["photo bytes"], [("engine", r"image = open_photo\(fetch_photo\(")], {}),
-    ("d.code.open_photo", "d.code.yolo_engine", ["PIL RGB image"], [("engine", r"canopies, leaves = engine\.detect\(image\)")], {"gate": ("d.switch.cg_models_dir", "set")}),
+    ("d.code.open_photo", "d.code.yolo_engine", ["PIL RGB image"], [("engine", r"canopies, leaves = engine\.detect\(image, finder\)")], {"gate": ("d.switch.cg_models_dir", "set")}),
     ("d.code.yolo_engine", "d.code.read_manifest", ["CG_MODELS_DIR"], [("engine", r"self\.entries = read_manifest\(models_dir\)")], {"gate": ("d.switch.cg_models_dir", "set")}),
-    ("d.code.yolo_engine", "d.model.canopy_v14_copy", ["image", "conf", "imgsz"], [("engine", r'canopies = self\._run\("canopy", image\)')], {}),
+    ("d.code.yolo_engine", "d.model.canopy_v14_copy", ["image", "conf", "imgsz"], [("engine", r'canopies = self\._run\(role, image\)')], {}),
+    ("d.code.yolo_engine", "c.model.plant_finder_v1", ["image", "conf", "iou", "max_det", "imgsz"], [("engine", r"self\.finder, self\.finder_role = finder")],
+     {"gate": ("d.switch.scan_finder", "plant_finder")}),
+    ("c.model.plant_finder_v1", "d.code.build_scan", ["plant boxes", "conf"], [("engine", r"items, missing, trusted = build_scan\(canopies, leaves")],
+     {"gate": ("d.switch.scan_finder", "plant_finder")}),
+    ("d.code.start_scan", "d.code.shapes_call", ["scan_id", "photo_path", "boxes"], [("backend", r"\.shapes\(answer\.scan_id, saved\.path, boxes\)")], {}),
+    ("d.code.shapes_call", "d.code.shapes_route", ["photo_path", "items[{item_id, box}]", "Bearer token"], [("store", r"/shapes`")], {"gate": ("d.switch.analysis_url", "set")}),
+    ("d.code.shapes_route", "c.code.shape_suggest", ["PIL image", "boxes"], [("shape_route", r"from phone_analysis\.shape_suggest import ShapeSuggester")], {}),
+    ("c.code.shape_suggest", "c.model.bioclip2", ["box crops"], [("shape_suggest", r"open_clip\.create_model_and_transforms\(f.local-dir:")], {}),
+    ("c.model.bioclip2", "d.code.shapes_call", ["shape_top3", "shape_auto"], [("shape_suggest", r"def softmax_top"), ("shape_route", r'"shape_status": "ok"')], {}),
+    ("d.code.shapes_call", "d.code.apply_scan", ["scan items + shape suggestions"], [("backend", r"answer = withShapes\(answer, shapes\)")], {}),
     ("d.code.yolo_engine", "d.model.leaf_v14_copy", ["image", "conf", "imgsz"], [("engine", r'self\._run\("leaf", image\)')], {}),
     ("d.model.canopy_v14_copy", "d.code.build_scan", ["canopy boxes", "conf"], [("engine", r"items, missing, trusted = build_scan\(canopies, leaves")], {}),
     ("d.model.leaf_v14_copy", "d.code.build_scan", ["leaf boxes"], [("engine", r"items, missing, trusted = build_scan\(canopies, leaves")], {}),
@@ -384,7 +435,12 @@ EDGES = [
     ("d.code.apply_scan", "d.code.save_state", ["scans", "plants", "actions", "versions"], [("store", r"p_scans: change\.scans\.map\(scanRow\)")], {}),
     ("d.code.save_state", "d.store.save_shelf_state", ["p_scans", "p_plants", "p_deleted_plants", "p_actions", "p_versions"], [("store", r'rpc\("save_shelf_state"')], {}),
     ("d.store.save_shelf_state", "d.store.scans", ["result", "items_state", "missing", "snapshot"], [("state_sql", r"insert into public\.scans")], {}),
-    ("d.store.save_shelf_state", "d.store.plants", ["name", "crop (old, derived)", "crop_group", "crop_name", "shape_key", "plant_status", "place_row", "place_slot", "status"], [("state_sql", r"insert into public\.plants")], {}),
+    ("d.store.save_shelf_state", "d.store.plants", ["name", "crop (old, derived)", "crop_group", "crop_name", "shape_key", "plant_status", "place_row (deprecated, D106)", "place_slot (deprecated, D106)", "status"], [("state_sql", r"insert into public\.plants")], {}),
+    ("d.input.place_picker", "d.code.start_scan", ["greenhouseId"], [("scan_new", r"scanInto\(getRepository\(\), greenhouseId, photo")], {}),
+    ("d.input.move_button", "d.code.move_plants", ["plantIds", "to"], [("gview", r"getRepository\(\)\.movePlants\(ids, to\)")], {}),
+    ("d.code.move_plants", "d.store.move_plants", ["p_plant_ids", "p_to_workbench"], [("store", r'rpc\("move_plants"')], {}),
+    ("d.store.move_plants", "d.store.plants", ["workbench_id", "placed_at", "place_row = null", "place_slot = null"], [("place_flow_sql", r"placed_at = now\(\)")], {}),
+    ("d.store.plants", "d.code.auto_layout", ["created_at", "placed_at", "canopy_cm (W-P)"], [("store", r"placed_at: \(r\.placed_at"), ("layout", r"export function placeOrder")], {}),
     ("d.store.save_shelf_state", "d.store.corrections", ["field", "original_value", "corrected_value"], [("state_sql", r"insert into public\.corrections")], {}),
     ("d.code.start_scan", "d.code.mark_photo", ["photoId", "done|failed", "scanId"], [("backend", r'this\.store\.markPhoto\(saved\.photoId, "done", scanId\)')], {}),
     ("d.code.mark_photo", "d.store.photos", ["analysis_status", "scan_id"], [("store", r'from\("photos"\)\.update\(patch\)')], {}),
@@ -430,9 +486,11 @@ EDGES = [
                                                                        ("pa", r'FARM_LEAF_MODEL", "leaf_box_detector_v14"')], {}),
     ("c.model.canopy_v14", "c.code.analyze_file", ["canopy boxes"], [("c_photo", r"boxes_top, img_area = detect\(image\)")], {}),
     ("c.model.leaf_v14", "c.code.analyze_file", ["leaf boxes"], [("c_photo", r"boxes_top, img_area = detect\(image\)")], {}),
-    ("c.code.local_v14", "c.code.stage_join", ["leaf boxes"], [("measure_route", r"v14\.StageJoinDetector\(self\.local")], {"gate": ("c.switch.roboflow_key_alocasia", "set")}),
+    ("c.code.local_v14", "c.code.stage_join", ["leaf boxes"], [("measure_route", r"v14\.StageJoinDetector\(self\.local")], {}),
+    ("c.code.stage_join", "c.model.leaf_stage_local", ["image", "leaf boxes"], [("pa", r'return local_stage_classifier\(\), "ok", ""')],
+     {"gate": ("c.switch.leaf_stage_provider", "local")}),
     ("c.code.stage_join", "c.ext.roboflow_stage", ["image"], [("pa", r"return WorkflowDetector\(key, STAGE_WORKSPACE, STAGE_WORKFLOW\)")],
-     {"gate": ("c.switch.roboflow_key_alocasia", "set")}),
+     {"gate": ("c.switch.leaf_stage_provider", "roboflow")}),
     ("c.code.analyze_file", "c.code.annotate", ["metrics", "image", "boxes_stage"], [("main", r"homefarm_ext\.annotate_alocasia\(metrics, image, boxes_stage, img_area\)")], {}),
     ("c.code.annotate", "c.code.leaf_mask", ["image", "leaf boxes"], [("ext", r"masker, why = leaf_mask\.get\(\)")], {"gate": ("c.switch.farm_leaf_mask", "sam")}),
     ("c.code.leaf_mask", "c.model.sam21_base_plus", ["image", "box prompts"], [("lm", r"from phone_analysis\.providers\.sam import load_model")], {}),
@@ -511,7 +569,7 @@ LICENCE_FACTS = {
     "c.model.plant_finder_v1": ("AGPL-3.0 (ultralytics YOLO)", "Roboflow Plant detection model v1 (CC BY 4.0) + own 140", "unknown"),
     "c.model.sam21_base_plus": ("Apache-2.0", "SA-V (Meta)", "yes"),
     "c.model.depth_v2_small": ("Apache-2.0", "not recorded", "yes"),
-    "c.model.bioclip2": ("MIT", "TreeOfLife-200M; probe on own shape labels", "yes"),
+    "c.model.bioclip2": ("MIT (BioCLIP 2); shape probe: iNaturalist cc0/cc-by photos", "TreeOfLife-200M; probe on iNaturalist captive photos (C50)", "no"),
     "c.model.dinov2_small": ("Apache-2.0", "LVD-142M (Meta)", "yes"),
     "c.model.k2_petiole": ("AGPL-3.0 (ultralytics YOLO pose)", "own photos", "unknown"),
     "c.model.g4_petiole_line": ("own code; encoder BSD-3-Clause", "own photos", "unknown"),
@@ -521,7 +579,7 @@ LICENCE_FACTS = {
 }
 # R1 (2026-12-08): research only, no app work, no new runs unless the owner asks.
 RESEARCH_FROZEN = {"c.model.k2_petiole", "c.model.g4_petiole_line", "c.model.depth_v2_small", "c.model.dinov2_small",
-                   "c.model.h2_tomato", "c.model.leaf_box_v2", "c.model.leaf_stage_local"}
+                   "c.model.h2_tomato", "c.model.leaf_box_v2"}       # leaf_stage_local left this set 2026-12-09 (D114)
 
 
 def build():
@@ -603,7 +661,8 @@ def build():
     for e in edges:
         if e["kind"] == "data":
             out.setdefault(e["from"], []).append(e["to"])
-    seen, todo = {"d.input.photo", "d.input.plant_photo"}, ["d.input.photo", "d.input.plant_photo"]   # W-S and W-P entries
+    entries = ["d.input.photo", "d.input.plant_photo", "d.input.place_picker", "d.input.move_button"]   # W-S, W-P, place picker and move (D106, D107)
+    seen, todo = set(entries), list(entries)
     while todo:
         for t in out.get(todo.pop(), []):
             if t not in seen:
@@ -615,6 +674,8 @@ def build():
         if n["id"] in RESEARCH_FROZEN:
             n["lane"] = "research_frozen"                     # R1: research only (owner direction 2026-12-08)
     by_id = {n["id"]: n for n in nodes}
+    for nid in HIDDEN_IN_REGISTRATION:                         # D110: not rendered / not mounted in the early release
+        by_id[nid]["notes"].append("hidden_in_registration_release")
     for s in switches.values():
         gated = [by_id[e["to"]]["lane"] for e in edges if e["gated_by"] == s["id"]] + \
                 [n["lane"] for n in nodes if any(x["id"] == s["id"] for x in n["switches"])]
@@ -628,6 +689,11 @@ def build():
     return {"schema": "homefarm-devmap-1", "root": "clever-green", "nodes": nodes, "edges": edges, "inventory": inv}
 
 
+def reg_path(path: str) -> str:
+    """A registry file path as the map writes it: inside homefarm.C unless it is absolute or starts with '..'."""
+    return path if path.startswith("..") or Path(path).is_absolute() else f"{C}/{path}"
+
+
 def model_block(x, reg_by_name, d_manifest):
     reg = reg_by_name.get(x.get("registry") or x.get("twin") or "")
     weights = x.get("weights")
@@ -635,8 +701,11 @@ def model_block(x, reg_by_name, d_manifest):
          "registered": bool(reg) and "twin" not in x, "metric": None, "metric_source": None}
     if reg and "twin" not in x:
         final = next((f for f in reg["files"] if f["role"].startswith("final model")), reg["files"][0])
-        weights = f"{C}/{final['path']}" if not final["path"].startswith("..") else final["path"]
-        if reg.get("cv"):
+        weights = reg_path(final["path"])
+        if reg.get("cv") and "macro_f1" in reg["cv"]:            # classifier entry (leaf_stage_classifier_v1)
+            m["metric"] = f"cv macro-F1 {reg['cv']['macro_f1']} ({reg['cv']['folds']}-fold)"
+            m["metric_source"] = at(F["registry"], find(F["registry"], r'"macro_f1": ' + re.escape(str(reg["cv"]["macro_f1"]))))
+        elif reg.get("cv"):
             m["metric"] = f"cv mAP50 mean {reg['cv']['mAP50']['mean']}, AP50-95 mean {reg['cv']['AP50_95']['mean']} ({reg['cv']['folds']}-fold)"
             m["metric_source"] = at(F["registry"], find(F["registry"], r'"mean": ' + re.escape(str(reg["cv"]["mAP50"]["mean"]))))
         else:
@@ -751,11 +820,11 @@ def scan_weights(registry, d_manifest):
     reg_files = {}
     for e in registry:
         for f in e["files"]:
-            p = f["path"] if f["path"].startswith("..") else f"{C}/{f['path']}"
-            reg_files[p] = (e["name"], f["role"], f["sha256"])
+            reg_files[reg_path(f["path"])] = (e["name"], f["role"], f["sha256"])
     paths = set(reg_files)
     paths |= {p.relative_to(ROOT).as_posix() for p in (ROOT / C / "models").rglob("*.pt")}
-    paths |= {f"{D_MODELS}/{m['file']}" for m in d_manifest.get("models", [])}
+    paths |= {f"{D_MODELS}/{f}" for m in d_manifest.get("models", [])  # one "file", or "dir" + "files" (shape_embed, D118)
+              for f in ([m["file"]] if "file" in m else [f"{m['dir']}/{n}" for n in m["files"]])}
     for f, rx in (("extract", r'^K2_WEIGHTS = Path\("([^"]+)"\)'), ("extract", r'^G4_WEIGHTS = Path\("([^"]+)"\)')):
         p = re.search(rx, text(F[f]) or "", re.M)
         if p:

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Greenhouse, Plant } from "@/lib/scan/contract";
 import { lookOf } from "@/lib/scan/crops";
+import { kindOf } from "@/lib/scan/place";
+import { PlaceIcon, PlaceSheet } from "./place-sheet";
 import { ShapeThumb } from "./viewer-3d";
 import { getRecordsRepository } from "@/lib/records/repository";
 import { engineNotice } from "@/lib/scan/engine-notice";
@@ -95,19 +96,18 @@ export function DemoGreenhouseLinks() {
   const mode = useRepositoryMode();
   useEffect(() => {
     const repo = getRepository();
-    const load = () => repo.listGreenhouses().then(setList, () => setList([]));
+    const load = () => repo.listGreenhouses().then((all) => setList(all.filter((g) => !g.archived_at)), () => setList([]));
     load();
     return repo.subscribe(load);
   }, []);
   if (!list) return null;
   return (
-    <nav aria-label="온실" className="grid gap-2">
+    <nav aria-label="장소" className="grid gap-2">
       {list.map((g) => (
         <GreenhouseCard key={g.id} g={g} />
       ))}
-      {mode === "fixture" && <p className="text-[13px] text-muted-foreground">데모 데이터 — 실제 분석 연결 전</p>}
       {mode === "backend" && list.length === 0 && (
-        <p className="text-muted-foreground">아직 온실이 없어요. 아래에서 첫 온실을 만들어 주세요.</p>
+        <p className="text-muted-foreground">아직 장소가 없어요. 아래 &quot;장소 관리&quot;에서 첫 장소를 만들어 주세요.</p>
       )}
     </nav>
   );
@@ -131,9 +131,12 @@ function GreenhouseCard({ g }: { g: Greenhouse }) {
   return (
     <Link href={`/greenhouses/${g.id}`} className="block space-y-2 rounded-2xl border bg-card p-4">
       <span className="flex items-baseline justify-between gap-2">
-        <span className="truncate text-base font-semibold">{g.name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <PlaceIcon kind={kindOf(g)} />
+          <span className="truncate text-base font-semibold">{g.name}</span>
+        </span>
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
-          {plants ? `식물 ${plants.length}` : ""} · {g.rows}줄 × {g.slots}칸
+          {plants ? (plants.length ? `식물 ${plants.length}` : "비어 있음") : ""}
         </span>
       </span>
       {plants && plants.length > 0 && (
@@ -147,100 +150,15 @@ function GreenhouseCard({ g }: { g: Greenhouse }) {
   );
 }
 
-const LIGHTS = ["인공광", "창가", "둘 다"];
-// Place grid of a new greenhouse (D64: 3 rows x 5 places, same as the demo; the owner can change it here).
-const DEFAULT_ROWS = 3;
-const DEFAULT_SLOTS = 5;
-const MAX_GRID = 20;
-
-/** Minimal "온실 추가" (D64): name, light, rows x places. Shown only on saved data; the demo has its own greenhouses. */
-export function GreenhouseCreate() {
-  const router = useRouter();
-  const mode = useRepositoryMode();
-  const [name, setName] = useState("");
-  const [light, setLight] = useState(LIGHTS[0]);
-  const [rows, setRows] = useState(DEFAULT_ROWS);
-  const [slots, setSlots] = useState(DEFAULT_SLOTS);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (mode !== "backend") return null;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim()) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const id = await getRepository().createGreenhouse({ name: name.trim(), light, rows, slots });
-      router.push(`/greenhouses/${id}`);
-    } catch {
-      setBusy(false);
-      setFailed(true);
-    }
-  }
-
-  const numberField = (label: string, value: number, set: (n: number) => void) => (
-    <label className="flex flex-1 flex-col gap-1 text-sm">
-      {label}
-      <input
-        type="number"
-        inputMode="numeric"
-        min={1}
-        max={MAX_GRID}
-        required
-        value={value}
-        onChange={(e) => set(Math.min(MAX_GRID, Math.max(1, Number(e.target.value) || 1)))}
-        className="h-11 rounded-lg border bg-card px-3 text-base"
-      />
-    </label>
-  );
-
+/** "장소 관리" (D102): the place sheet from the home list; replaces the old "+ 온실 추가" form. */
+export function PlacesButton() {
+  const [open, setOpen] = useState(false);
   return (
-    // B3 (D90): adding a greenhouse is rare, so it stays folded under the list
-    <details className="rounded-2xl border bg-card">
-      <summary className="flex min-h-12 cursor-pointer items-center px-4 font-semibold">+ 온실 추가</summary>
-    <form onSubmit={submit} className="space-y-3 border-t p-4">
-      <label className="flex flex-col gap-1 text-sm">
-        이름
-        <input
-          required
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="예: 거실 선반"
-          className="h-11 rounded-lg border bg-card px-3 text-base"
-        />
-      </label>
-      <fieldset className="space-y-1">
-        <legend className="text-sm">빛</legend>
-        <div className="flex gap-2">
-          {LIGHTS.map((l) => (
-            <label
-              key={l}
-              className="flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 text-sm has-checked:border-primary has-checked:bg-accent has-checked:font-semibold"
-            >
-              <input type="radio" name="light" value={l} checked={light === l} onChange={() => setLight(l)} className="sr-only" />
-              {l}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="flex gap-3">
-        {numberField("줄 수", rows, setRows)}
-        {numberField("한 줄의 칸 수", slots, setSlots)}
-      </div>
-      <p className="text-[13px] text-muted-foreground">
-        자리는 &quot;줄-칸&quot; 으로 불러요 (예: 1-3). 줄 1 이 앞쪽, 칸 1 이 왼쪽이에요.
-      </p>
-      {failed && (
-        <p role="alert" className="text-sm text-destructive">
-          온실을 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.
-        </p>
-      )}
-      <Button type="submit" size="lg" className="h-12 w-full text-base" disabled={busy}>
-        {busy ? "만드는 중…" : "온실 만들기"}
+    <>
+      <Button variant="outline" className="h-12 w-full text-base font-semibold" onClick={() => setOpen(true)}>
+        장소 관리
       </Button>
-    </form>
-    </details>
+      <PlaceSheet open={open} onOpenChange={setOpen} />
+    </>
   );
 }

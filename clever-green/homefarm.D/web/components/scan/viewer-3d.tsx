@@ -95,20 +95,18 @@ function Legend() {
   const [all, setAll] = useState(false);
   return (
     <section aria-label="범례" className="space-y-1 text-[13px]">
-      <ul className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <ul className="grid grid-cols-3 gap-x-2 gap-y-1">
         {GROUPS.map((g) => (
-          <li key={g.key} className="flex items-center gap-1.5">
+          <li key={g.key} className="flex min-w-0 items-center gap-1">
             <span aria-hidden className="size-3 shrink-0 rounded-full ring-1 ring-foreground/50" style={{ background: g.color }} />
-            <ShapeThumb shape={g.default_shape} size={24} />
-            <span>{g.label_ko}</span>
+            <ShapeThumb shape={g.default_shape} size={24} className="shrink-0" />
+            <span className="min-w-0 break-keep">{g.label_ko}</span>
           </li>
         ))}
-        <li>
-          <button type="button" aria-expanded={all} className="min-h-11 rounded-lg px-2 font-medium text-muted-foreground underline" onClick={() => setAll(!all)}>
-            {all ? "모양 접기" : "모양 20개 보기"}
-          </button>
-        </li>
       </ul>
+      <button type="button" aria-expanded={all} className="min-h-11 rounded-lg pr-2 font-medium text-muted-foreground underline" onClick={() => setAll(!all)}>
+        {all ? "모양 접기" : "모양 20개 보기"}
+      </button>
       {all && (
         <ul className="grid grid-cols-2 gap-1 rounded-xl border bg-card p-2 sm:grid-cols-3 lg:grid-cols-4">
           {SHAPES.map((s) => (

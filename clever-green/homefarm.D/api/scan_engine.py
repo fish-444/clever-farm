@@ -19,6 +19,8 @@ What it does
   fewer distinct rows or columns than the grid, or there are fewer items than placed plants, the places are not
   trusted: every item asks (ambiguous with the plants at and around its place), missing_now is empty, and the
   answer says ``grid_trusted: false``. (A third check, "boxes cover too little of the photo", needs a tuned number: skipped.)
+- ``expected_pots`` (optional, owner's typed "pots in this photo", 1-99) is echoed with ``found_count`` and
+  ``count_status`` (match / fewer / more / not_given). It never changes the boxes (U1, decision D99).
 - The server only answers; it never writes to the database (D64).
 
 Weights come from ``CG_MODELS_DIR`` (manifest.json next to them); nothing is loaded from homefarm.C.
@@ -35,15 +37,16 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Literal, Optional, Sequence, Tuple
 
 import requests
 from fastapi import Depends, FastAPI, Header, HTTPException
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from api.measure_route import MeasureRequest
-from api.scan_stub import MSG_FOREIGN_PHOTO, PlantIn
+from api.shape_route import ShapeRequest, Shapes
+from api.scan_stub import MSG_FOREIGN_PHOTO, PlantIn, count_fields
 from api.supabase_auth import AuthSettings, add_cors, bearer_token, make_require_user
 
 # ---- thresholds (proposed values: not tuned, the owner decides after a scored run) ----
@@ -60,8 +63,12 @@ MSG_TOO_BIG = "사진이 너무 커요 (20MB 까지)"
 MSG_BAD_PHOTO = "사진을 읽지 못했어요"
 MSG_PHOTO_UNREACHABLE = "사진을 가져오지 못했어요. 잠시 뒤 다시 해 주세요"
 MSG_NOT_READY = "분석 모델이 준비되지 않았어요"
-MSG_NO_GRID = "온실의 줄·칸 수가 필요해요"
 
+FINDERS = ("v14", "plant_finder")   # SCAN_FINDER; the server default is plant_finder (D116), v14 by the switch
+# D113 + D115: the owner's photo-time pick -> finder. Both go to the plant finder for now: on a mixed foliage shelf
+# (14 pots) v14 found 3 and the plant finder 12. The web does not send plant_kind any more (D116); v14 runs only with SCAN_FINDER=v14.
+FINDER_OF_KIND = {"foliage": "plant_finder", "other": "plant_finder"}
+RELEASES = ("full", "registration")  # CG_RELEASE; registration = no /v1/measure, no SAM / Roboflow
 LIMITS = "알로카시아만 학습 · 화분 모델 없음 · 붙은 포기는 하나로 잡힐 수 있음 · 작은 잎·새순은 덜 셈 · 잠정"
 
 REASON_SHARED = "한 칸에 둘"
@@ -81,6 +88,9 @@ class EngineRequest(BaseModel):
     plants: List[PlantIn] = Field(default_factory=list, max_length=500)
     scan_index: int = Field(default=0, ge=0)  # stub only; ignored here
     grid: Optional[Grid] = None
+    expected_pots: Optional[StrictInt] = Field(default=None, ge=1, le=99)  # owner's "pots in this photo"; flag only
+    # D113: the owner's pick at photo time, mapped by FINDER_OF_KIND; None = the SCAN_FINDER default.
+    plant_kind: Optional[Literal["foliage", "other"]] = None
 
 
 Box = Tuple[float, float, float, float]
@@ -138,15 +148,18 @@ def near_first(at_place: Dict[Tuple[int, int], List[str]], row: int, slot: int) 
     return [pid for _, place in near for pid in at_place[place]]
 
 
-def build_scan(canopies: Sequence[Det], leaves: Sequence[Box], size: Tuple[int, int], grid: Grid,
+def build_scan(canopies: Sequence[Det], leaves: Optional[Sequence[Box]], size: Tuple[int, int], grid: Optional[Grid],
                plants: Sequence[PlantIn]) -> Tuple[List[dict], List[str], bool]:
-    """Items, missing_now and grid_trusted for one photo. Pure: the same boxes always give the same answer."""
+    """Items, missing_now and grid_trusted for one photo. Pure: the same boxes always give the same answer.
+    grid None (places flow, D105): no slots and no matching; box i gets row 1, slot i, every item is a new plant."""
     w, h = size
     boxes = [d.box for d in canopies]
-    places = place_of(boxes, grid.rows, grid.slots)
-    counts = leaf_counts(boxes, leaves)
+    if grid is None:
+        plants = []
+    places = place_of(boxes, grid.rows, grid.slots) if grid else [(1, i, 1.0) for i in range(1, len(boxes) + 1)]
+    counts = leaf_counts(boxes, leaves) if leaves is not None else [None] * len(boxes)  # SCAN_LEAF_COUNT off
     edge_x, edge_y = max(2.0, EDGE_FRACTION * w), max(2.0, EDGE_FRACTION * h)
-    slot_width = (max(b[2] for b in boxes) - min(b[0] for b in boxes)) / grid.slots if boxes else 0.0
+    slot_width = (max(b[2] for b in boxes) - min(b[0] for b in boxes)) / grid.slots if boxes and grid else 0.0
 
     at_place: Dict[Tuple[int, int], List[str]] = {}
     for p in plants:
@@ -155,7 +168,7 @@ def build_scan(canopies: Sequence[Det], leaves: Sequence[Box], size: Tuple[int, 
     per_place: Dict[Tuple[int, int], int] = {}
     for row, slot, _ in places:
         per_place[(row, slot)] = per_place.get((row, slot), 0) + 1
-    trusted = grid_trusted(places, grid, sum(len(ids) for ids in at_place.values()))
+    trusted = grid_trusted(places, grid, sum(len(ids) for ids in at_place.values())) if grid else True
 
     items = []
     for i, (det, (row, slot, margin), leaf_n) in enumerate(zip(canopies, places, counts), start=1):
@@ -257,31 +270,48 @@ def read_manifest(models_dir: Path) -> List[dict]:
 class YoloEngine:
     """Both detectors, loaded once. detect() is serialized by a lock so two scans cannot exhaust memory."""
 
-    def __init__(self, models_dir: Path):
+    def __init__(self, models_dir: Path, finder: str = "v14", leaf_count: bool = True):
+        if finder not in FINDERS:
+            raise ModelsMissing(f"SCAN_FINDER must be one of {FINDERS}, not {finder!r}")
         self.entries = read_manifest(models_dir)
+        self.finder, self.finder_role = finder, ("canopy" if finder == "v14" else "plant_finder")
+        wanted = {self.finder_role} | ({"leaf"} if leaf_count else set())
+        missing = wanted - {e["role"] for e in self.entries}
+        if missing:  # no fallback to another finder: the switch says which one runs
+            raise ModelsMissing(f"no manifest entry for {sorted(missing)} (SCAN_FINDER={finder})")
         import torch
         from ultralytics import YOLO
 
         self.device = 0 if torch.cuda.is_available() else "cpu"
-        self.models = {e["role"]: (YOLO(str(Path(models_dir) / e["file"])), e) for e in self.entries
-                       if e["role"] in ("canopy", "leaf")}
+        self.load = lambda e: (YOLO(str(Path(models_dir) / e["file"])), e)
+        self.models = {e["role"]: self.load(e) for e in self.entries if e["role"] in wanted}
         self.lock = threading.Lock()
 
     def describe(self) -> Dict[str, str]:
         out = {e["role"]: f"{e['name']} {e['version']} ({e['sha256'][:8]})" for _, e in self.models.values()}
+        out["finder"] = self.finder
         out["device"] = "gpu" if self.device == 0 else "cpu"
         out["limits"] = LIMITS
         return out
 
     def _run(self, role: str, image: Image.Image) -> List[Det]:
         model, e = self.models[role]
-        r = model.predict(image, conf=e["confidence"], imgsz=e["imgsz"], device=self.device, verbose=False)[0]
+        extra = {k: e[k] for k in ("iou", "max_det") if k in e}  # plant finder placeholders; v14 keeps its old call
+        r = model.predict(image, conf=e["confidence"], imgsz=e["imgsz"], device=self.device, verbose=False, **extra)[0]
         return [Det(tuple(float(v) for v in b.xyxy[0]), float(b.conf[0])) for b in (r.boxes if r.boxes is not None else [])]
 
-    def detect(self, image: Image.Image) -> Tuple[List[Det], List[Box]]:
+    def detect(self, image: Image.Image, finder: Optional[str] = None) -> Tuple[List[Det], Optional[List[Box]]]:
+        """(finder boxes, leaf boxes or None when SCAN_LEAF_COUNT is off). Both finders give the same Det shape.
+        ``finder`` = this photo's finder (D113); the other finder is loaded on its first use, never as a fallback."""
+        role = self.finder_role if finder is None else ("canopy" if finder == "v14" else "plant_finder")
         with self.lock:
-            canopies = self._run("canopy", image)
-            leaves = [d.box for d in self._run("leaf", image)]
+            if role not in self.models:
+                entry = next((e for e in self.entries if e["role"] == role), None)
+                if entry is None:
+                    raise ModelsMissing(f"no manifest entry for {role!r}")
+                self.models[role] = self.load(entry)
+            canopies = self._run(role, image)
+            leaves = [d.box for d in self._run("leaf", image)] if "leaf" in self.models else None
         return canopies, leaves
 
 
@@ -311,11 +341,15 @@ def storage_fetcher(settings: AuthSettings) -> Callable[[str, str], bytes]:
 
 def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] = None, require_user=None,
               fetch_photo: Optional[Callable[[str, str], bytes]] = None, measurer=None,
-              measurer_error: Optional[str] = None) -> FastAPI:
+              measurer_error: Optional[str] = None, shapes=None, release: str = "full") -> FastAPI:
     """``engine`` has ``detect(image)`` and ``describe()``; None with ``engine_error`` = models missing (503, said in /health).
 
     ``measurer`` (api/measure_route.Measurer) answers POST /v1/measure; None = 503 (R1 WP1).
+    ``release`` "registration" does not mount /v1/measure at all (404). ``shapes`` (api/shape_route.Shapes) answers
+    POST /v1/scan/{scan_id}/shapes; None = every shape null with shape_status "model_missing".
     """
+    if release not in RELEASES:
+        raise ValueError(f"release must be one of {RELEASES}")
     app = FastAPI(title="CLEVER-GREEN scan server")
     add_cors(app, settings)
     require_user = require_user or make_require_user(settings)
@@ -325,9 +359,66 @@ def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] =
     def health():
         measure = ({"ok": True, "models": measurer.describe()} if measurer is not None
                    else {"ok": False, "error": measurer_error or "measure models not loaded"})
+        if release == "registration":
+            measure = {"ok": False, "error": "not in the registration release"}
+        shape = shapes.describe() if shapes is not None else {"model": None, "loaded": False, "error": "not set up"}
         if engine is None:
-            return {"ok": False, "engine": "real", "error": engine_error or "models not loaded", "measure": measure}
-        return {"ok": True, "engine": "real", "models": engine.describe(), "measure": measure}
+            return {"ok": False, "engine": "real", "release": release, "error": engine_error or "models not loaded",
+                    "measure": measure, "shapes": shape}
+        return {"ok": True, "engine": "real", "release": release, "models": engine.describe(), "measure": measure,
+                "shapes": shape}
+
+    def own_photo(photo_path: str, user_id: str):
+        if not photo_path.startswith(f"{user_id}/") or ".." in photo_path:
+            raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
+
+    @app.post("/v1/scan/{scan_id}/shapes")
+    def scan_shapes(scan_id: str, body: ShapeRequest, user_id: str = Depends(require_user),
+                    authorization: Optional[str] = Header(default=None)):
+        """Shape top-3 for the boxes the owner kept after the count check. Writes nothing."""
+        own_photo(body.photo_path, user_id)
+        if not body.items:
+            return {"scan_id": scan_id, "shape_model": None, "shape_status": "ok", "items": []}
+        holder = shapes if shapes is not None else Shapes(None)
+        image = open_photo(fetch_photo(body.photo_path, bearer_token(authorization) or ""))
+        return holder.answer(scan_id, image, body.items)
+
+    if release == "full":
+        mount_measure(app, require_user, fetch_photo, measurer)
+
+    @app.post("/v1/scan")
+    def scan(body: EngineRequest, user_id: str = Depends(require_user), authorization: Optional[str] = Header(default=None)):
+        if body.photo_path is None:
+            raise HTTPException(status_code=400, detail=MSG_NO_PHOTO)
+        own_photo(body.photo_path, user_id)
+        if engine is None:
+            raise HTTPException(status_code=503, detail=MSG_NOT_READY)
+        image = open_photo(fetch_photo(body.photo_path, bearer_token(authorization) or ""))
+        finder = FINDER_OF_KIND.get(body.plant_kind)
+        try:
+            canopies, leaves = engine.detect(image, finder) if finder else engine.detect(image)
+        except ModelsMissing:
+            raise HTTPException(status_code=503, detail=MSG_NOT_READY)
+        items, missing, trusted = build_scan(canopies, leaves, image.size, body.grid, body.plants)
+        return {
+            "scan_id": f"scan-{uuid.uuid4()}",
+            "photo": body.photo_path,
+            "photo_size": {"w": image.width, "h": image.height},
+            "taken_at": datetime.now(timezone.utc).isoformat(),
+            "shelf_id": body.shelf_id,
+            "engine": {**engine.describe(), **({"finder": finder} if finder else {})},
+            "items": items,
+            "missing_now": missing,
+            "grid_trusted": trusted,
+            "summary": summary_of(items),
+            **count_fields(body.expected_pots, items),
+        }
+
+    return app
+
+
+def mount_measure(app: FastAPI, require_user, fetch_photo, measurer) -> None:
+    """POST /v1/measure (full release only)."""
 
     @app.post("/v1/measure")
     def measure(body: MeasureRequest, user_id: str = Depends(require_user),
@@ -349,41 +440,14 @@ def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] =
         return svc.response(body.plant_id, body.photo_path, size, metrics, measurer.models,
                             measurer.cam_height_cm, stage_status)
 
-    @app.post("/v1/scan")
-    def scan(body: EngineRequest, user_id: str = Depends(require_user), authorization: Optional[str] = Header(default=None)):
-        if body.photo_path is None:
-            raise HTTPException(status_code=400, detail=MSG_NO_PHOTO)
-        if not body.photo_path.startswith(f"{user_id}/") or ".." in body.photo_path:
-            raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
-        if body.grid is None:
-            raise HTTPException(status_code=400, detail=MSG_NO_GRID)
-        if engine is None:
-            raise HTTPException(status_code=503, detail=MSG_NOT_READY)
-        image = open_photo(fetch_photo(body.photo_path, bearer_token(authorization) or ""))
-        canopies, leaves = engine.detect(image)
-        items, missing, trusted = build_scan(canopies, leaves, image.size, body.grid, body.plants)
-        return {
-            "scan_id": f"scan-{uuid.uuid4()}",
-            "photo": body.photo_path,
-            "photo_size": {"w": image.width, "h": image.height},
-            "taken_at": datetime.now(timezone.utc).isoformat(),
-            "shelf_id": body.shelf_id,
-            "engine": engine.describe(),
-            "items": items,
-            "missing_now": missing,
-            "grid_trusted": trusted,
-            "summary": summary_of(items),
-        }
 
-    return app
-
-
-def load_engine(models_dir: Optional[str]) -> Tuple[Optional[YoloEngine], Optional[str], float]:
+def load_engine(models_dir: Optional[str], finder: str = "v14", leaf_count: bool = True
+                ) -> Tuple[Optional[YoloEngine], Optional[str], float]:
     """(engine, error, seconds). Never falls back to fake answers: a failure is returned as text."""
     started = time.perf_counter()
     if not models_dir:
         return None, "CG_MODELS_DIR is not set", 0.0
     try:
-        return YoloEngine(Path(models_dir)), None, time.perf_counter() - started
+        return YoloEngine(Path(models_dir), finder, leaf_count), None, time.perf_counter() - started
     except ModelsMissing as exc:
         return None, str(exc), time.perf_counter() - started

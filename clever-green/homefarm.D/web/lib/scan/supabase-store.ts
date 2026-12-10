@@ -4,9 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { AnalyzeRequest, LoadedState, ShelfChange, ShelfStore } from "./backend-repository";
 import { StaleStateError } from "./backend-repository";
-import type { Greenhouse, ItemState, OwnerAction, Plant, Scan, ScanRecord } from "./contract";
+import type { Greenhouse, ItemState, OwnerAction, Plant, Scan, ScanRecord, ShapesAnswer } from "./contract";
 import { asChoice, legacyCropId, type CropChoice } from "./crops";
 import { preparePhoto } from "./prepare-photo";
+import { PlaceError, type GreenhousePatch } from "./place";
 import type { NewGreenhouse } from "./repository";
 
 const BUCKET = "photos";
@@ -27,6 +28,9 @@ function toGreenhouse(r: Row): Greenhouse {
     width_cm: r.width_cm === null ? null : Number(r.width_cm),
     depth_cm: r.depth_cm === null ? null : Number(r.depth_cm),
     light: r.light_type as string,
+    kind: (r.kind as Greenhouse["kind"]) ?? "shelf",
+    archived_at: (r.archived_at as string | null) ?? null,
+    photos_per_scan: (r.photos_per_scan as number | null) ?? null,
   };
 }
 
@@ -53,6 +57,8 @@ function toPlant(r: Row): Plant {
     archived_reason: (r.archived_reason as string | null) ?? null,
     registered_by: r.registered_by as Plant["registered_by"],
     created_by_scan: (r.created_by_scan as string | null) ?? null,
+    created_at: (r.created_at as string | null) ?? null,
+    placed_at: (r.placed_at as string | null) ?? null,
   };
 }
 
@@ -124,12 +130,12 @@ export class SupabaseStore implements ShelfStore {
     const [w, p, s, o] = await Promise.all([
       this.supabase
         .from("workbenches")
-        .select("id,name,grid_rows,grid_slots,width_cm,depth_cm,light_type,scan_version")
+        .select("id,name,grid_rows,grid_slots,width_cm,depth_cm,light_type,kind,archived_at,photos_per_scan,scan_version")
         .order("created_at"),
       this.supabase
         .from("plants")
         .select(
-          "id,workbench_id,name,crop_group,crop_name,crop_name_source,shape_key,shape_source,plant_status,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan",
+          "id,workbench_id,name,crop_group,crop_name,crop_name_source,shape_key,shape_source,plant_status,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan,created_at,placed_at",
         )
         .is("deleted_at", null) // a plant in the trash (D70) is not part of the shelf until it is restored
         .order("created_at"),
@@ -189,11 +195,31 @@ export class SupabaseStore implements ShelfStore {
   async createGreenhouse(input: NewGreenhouse): Promise<string> {
     const { data, error } = await this.supabase
       .from("workbenches")
-      .insert({ name: input.name, light_type: input.light, grid_rows: input.rows, grid_slots: input.slots })
+      .insert({ name: input.name, light_type: input.light, grid_rows: input.rows, grid_slots: input.slots, kind: input.kind ?? "shelf" })
       .select("id")
       .single();
+    if (error?.code === "23505") throw new PlaceError("같은 이름의 장소가 있어요.");
     if (error) throw new Error("greenhouse could not be created");
     return data.id as string;
+  }
+
+  async updateGreenhouse(id: string, patch: GreenhousePatch): Promise<void> {
+    const row = {
+      name: patch.name,
+      kind: patch.kind,
+      archived_at: patch.archived ? new Date().toISOString() : undefined,
+      photos_per_scan: patch.photos_per_scan,
+    };
+    const { error } = await this.supabase.from("workbenches").update(row).eq("id", id);
+    if (error?.code === "23505") throw new PlaceError("같은 이름의 장소가 있어요.");
+    if (error) throw new Error("place could not be changed");
+  }
+
+  async movePlants(plantIds: string[], to: string): Promise<string[]> {
+    const { data, error } = await this.supabase.rpc("move_plants", { p_plant_ids: plantIds, p_to_workbench: to });
+    if (error?.code === "22023") throw new PlaceError("옮길 수 없어요. 보관한 식물이거나 보관한 장소예요.");
+    if (error) throw new Error("plants could not be moved");
+    return ((data as { from?: string[] } | null)?.from ?? []) as string[];
   }
 
   async uploadScanPhoto(greenhouseId: string, photo: Blob) {
@@ -239,6 +265,20 @@ export class SupabaseStore implements ShelfStore {
     });
     if (!response.ok) throw new Error(`analysis failed (${response.status})`);
     return (await response.json()) as Scan;
+  }
+
+  async shapes(scanId: string, photoPath: string, items: { item_id: string; box: number[] }[]): Promise<ShapesAnswer> {
+    const { data } = await this.supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!this.analysisUrl || !token) throw new Error("analysis server not reachable");
+    const response = await fetch(`${this.analysisUrl.replace(/\/$/, "")}/v1/scan/${encodeURIComponent(scanId)}/shapes`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      body: JSON.stringify({ photo_path: photoPath, items }),
+      signal: AbortSignal.timeout(ANALYZE_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`shapes failed (${response.status})`);
+    return (await response.json()) as ShapesAnswer;
   }
 
   async listActions(): Promise<OwnerAction[]> {

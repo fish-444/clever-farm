@@ -8,7 +8,7 @@ Contract (draft, docs/shelf_scan_contract_draft.md)
 ---------------------------------------------------
 Request  JSON: ``{"shelf_id": str, "photo_path": str | null,
                   "plants": [{"plant_id": str, "row": int | null, "slot": int | null, "crop": str | null}],
-                  "scan_index": int}``
+                  "scan_index": int, "expected_pots": int 1-99 | null}``
          Header ``Authorization: Bearer <Supabase access token>`` (checked with api/supabase_auth.py).
 Response JSON: the contract's Scan object. ``engine`` says plainly that this is a stub.
 
@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import Depends, FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from api.supabase_auth import AuthSettings, add_cors, make_require_user
 
@@ -55,6 +55,15 @@ class ScanRequest(BaseModel):
     photo_path: Optional[str] = Field(default=None, max_length=512)
     plants: List[PlantIn] = Field(default_factory=list, max_length=500)
     scan_index: int = Field(default=0, ge=0)
+    expected_pots: Optional[StrictInt] = Field(default=None, ge=1, le=99)
+
+
+def count_fields(expected_pots: Optional[int], items: list) -> dict:
+    """The owner's typed "pots in this photo" against the items found (U1: flag only, boxes unchanged)."""
+    found = len(items)
+    status = ("not_given" if expected_pots is None else "match" if found == expected_pots
+              else "fewer" if found < expected_pots else "more")
+    return {"expected_pots": expected_pots, "found_count": found, "count_status": status}
 
 
 def fixture_places(fixture: dict) -> Dict[str, Tuple[int, int]]:
@@ -93,6 +102,7 @@ def stub_answer(fixture: dict, request: ScanRequest, now: datetime) -> dict:
     scan["engine"] = dict(STUB_ENGINE)
     if request.photo_path:
         scan["photo"] = request.photo_path
+    scan.update(count_fields(request.expected_pots, scan["items"]))
     return scan
 
 

@@ -4,8 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, CircleSlashIcon, ScanLineIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { Greenhouse, ItemMark, Plant, ScanRecord } from "@/lib/scan/contract";
-import { MARK_LABEL, placeLabel } from "@/lib/scan/logic";
+import type { ItemMark, ScanRecord } from "@/lib/scan/contract";
+import { MARK_LABEL } from "@/lib/scan/logic";
 
 /** Mark as icon + text, never colour alone. */
 export function MarkBadge({ mark, className }: { mark: ItemMark; className?: string }) {
@@ -48,7 +48,26 @@ export function scanPhotoSrc(photo: string): string {
 }
 
 /** The scan photo with numbered boxes: number and place on each, plus 확인/제외 where the owner must look. */
-export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId: string) => void }) {
+/** A square cut of one item's box from the scan photo (check sheet, D121). */
+export function BoxThumb({ rec, itemId, size = 56 }: { rec: ScanRecord; itemId: string; size?: number }) {
+  const it = rec.scan.items.find((x) => x.item_id === itemId);
+  const b = it?.canopy_box ?? it?.pot_box;
+  if (!b) return null;
+  const s = size / Math.max(b[2] - b[0], b[3] - b[1]);
+  return (
+    <span aria-hidden className="relative block shrink-0 overflow-hidden rounded-lg bg-muted" style={{ width: size, height: size }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a cut of the photo already on the page */}
+      <img
+        src={scanPhotoSrc(rec.scan.photo)}
+        alt=""
+        className="absolute max-w-none"
+        style={{ width: rec.scan.photo_size.w * s, left: (size - (b[0] + b[2]) * s) / 2, top: (size - (b[1] + b[3]) * s) / 2 }}
+      />
+    </span>
+  );
+}
+
+export function ShelfPhoto({ rec, onPick, hot }: { rec: ScanRecord; onPick?: (itemId: string) => void; /** the box to point at */ hot?: string | null }) {
   const { w, h } = rec.scan.photo_size;
   return (
     <figure className="relative overflow-hidden rounded-2xl bg-black">
@@ -72,10 +91,16 @@ export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId:
             key={it.item_id}
             type="button"
             onClick={() => onPick?.(it.item_id)}
-            aria-label={`${it.item_id}번, ${placeLabel(st.row, st.slot)}, ${MARK_LABEL[st.mark]}`}
+            aria-label={`${it.item_id}번, ${MARK_LABEL[st.mark]}`}
             className={cn(
-              "absolute min-h-11 min-w-11 rounded-md border-2 shadow-[0_0_0_1px_rgb(0_0_0/0.4)]", // 44 px tap area even for a small box
-              check ? "border-dashed border-[#f2c14e]" : off ? "border-dotted border-[#c9c9c9]" : "border-[#b9e3c6]",
+              "absolute min-h-11 min-w-11 rounded-md", // 44 px tap area even for a small box
+              // D121: waiting = dashed yellow with a fill, registered = thin ink line (no green outside the 3D)
+              check
+                ? "border-2 border-dashed border-[#f2c14e] bg-[#f2c14e]/25 shadow-[0_0_0_1px_rgb(0_0_0/0.4)]"
+                : off
+                  ? "border-2 border-dotted border-[#c9c9c9] shadow-[0_0_0_1px_rgb(0_0_0/0.4)]"
+                  : "border-[1.5px] border-[#26302b] shadow-[0_0_0_1px_rgb(255_255_255/0.75)]",
+              hot === it.item_id && "z-10 ring-4 ring-white",
             )}
             style={{
               left: `${(b[0] / w) * 100}%`,
@@ -88,66 +113,16 @@ export function ShelfPhoto({ rec, onPick }: { rec: ScanRecord; onPick?: (itemId:
               className={cn(
                 "absolute -top-px px-1.5 text-[13px] leading-6 font-semibold whitespace-nowrap tabular-nums",
                 b[2] / w > 0.8 ? "-right-px rounded-bl-md" : "-left-px rounded-br-md", // keep labels inside the photo
-                check ? "bg-[#f2c14e] text-[#3a2600]" : off ? "bg-[#c9c9c9] text-[#222]" : "bg-[#b9e3c6] text-[#16351f]",
+                check ? "bg-[#f2c14e] text-[#3a2600]" : off ? "bg-[#c9c9c9] text-[#222]" : "bg-[#26302b] text-white",
               )}
             >
-              {it.item_id} · {placeLabel(st.row, st.slot)}{check ? " · 확인" : off ? " · 제외" : ""}
+              {it.item_id}{off ? " · 제외" : ""}
             </span>
           </button>
         );
       })}
       <figcaption className="absolute right-2 bottom-2 rounded-md bg-black/65 px-2 text-[13px] text-white">시연용 표시</figcaption>
     </figure>
-  );
-}
-
-/** Rows × slots of a greenhouse; back row on top. Tapping an occupied place offers a swap. */
-export function PlaceGrid({
-  gh,
-  plants,
-  selfId,
-  value,
-  onPick,
-}: {
-  gh: Greenhouse;
-  plants: Plant[];
-  selfId: string | null;
-  value: { row: number; slot: number } | null;
-  onPick: (row: number, slot: number) => void;
-}) {
-  const rows = Array.from({ length: gh.rows }, (_, i) => gh.rows - i);
-  const slots = Array.from({ length: gh.slots }, (_, i) => i + 1);
-  return (
-    <div role="group" aria-label="칸 고르기" className="space-y-1">
-      <p className="text-center text-[13px] text-muted-foreground">안쪽</p>
-      {rows.map((r) => (
-        <div key={r} className="grid gap-1" style={{ gridTemplateColumns: `repeat(${gh.slots}, minmax(0, 1fr))` }}>
-          {slots.map((s) => {
-            const who = plants.find((p) => p.row === r && p.slot === s && p.plant_id !== selfId);
-            const on = value?.row === r && value?.slot === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={on}
-                onClick={() => onPick(r, s)}
-                className={cn(
-                  "flex min-h-14 flex-col items-center justify-center rounded-lg border px-0.5 text-[13px] leading-tight",
-                  on ? "border-primary bg-primary text-primary-foreground" : who ? "bg-muted" : "bg-card",
-                )}
-              >
-                <b>
-                  {r}-{s}
-                </b>
-                {who && <span className="w-full truncate">{who.name}</span>}
-                {who && !on && <span className="text-[13px] underline">바꾸기</span>}
-              </button>
-            );
-          })}
-        </div>
-      ))}
-      <p className="text-center text-[13px] text-muted-foreground">앞쪽 · 왼쪽부터 1칸</p>
-    </div>
   );
 }
 

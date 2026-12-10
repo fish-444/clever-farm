@@ -5,6 +5,7 @@ Run from homefarm.D:  python -m pytest api/tests -q
 """
 
 import io
+import os
 import sys
 import threading
 from pathlib import Path
@@ -183,8 +184,34 @@ def test_stage_provider_off(monkeypatch):
     monkeypatch.setenv("LEAF_STAGE_PROVIDER", "off")
     det, status, _ = v14.stage_detector()
     assert det is None and status == "off"
-    monkeypatch.setenv("LEAF_STAGE_PROVIDER", "local")             # reserved, not implemented -> off
+    monkeypatch.setenv("LEAF_STAGE_PROVIDER", "bogus")             # unknown -> off
     assert v14.stage_detector()[1] == "off"
+
+
+def test_stage_provider_default_is_local(monkeypatch):
+    monkeypatch.delenv("LEAF_STAGE_PROVIDER", raising=False)
+    assert v14.stage_provider() == "local"
+
+
+def test_stage_model_missing_at_start(monkeypatch, tmp_path):
+    monkeypatch.setenv("LEAF_STAGE_PROVIDER", "local")
+    monkeypatch.setattr(v14, "LEAF_STAGE_WEIGHTS", str(tmp_path / "missing.pt"))
+    monkeypatch.setattr(v14, "_LOCAL_CLASSIFIER", {})
+    det, status, why = v14.stage_detector()
+    assert det is None and status == "model_missing" and why
+
+
+@pytest.mark.skipif(not os.path.isfile(v14.LEAF_STAGE_WEIGHTS), reason="leaf-stage weights not on this machine")
+def test_local_stage_keeps_the_measured_values(monkeypatch):
+    """local: 200, stage_status ok, and the measured values are the same as with the provider off."""
+    monkeypatch.setenv("LEAF_STAGE_PROVIDER", "local")
+    det, status, why = v14.stage_detector()
+    assert status == "ok"
+    staged = _client(_measurer(monkeypatch, stage=det, status=status, why=why))[0].post("/v1/measure", json=BODY, headers=GOOD)
+    plain = _client(_measurer(monkeypatch))[0].post("/v1/measure", json=BODY, headers=GOOD)
+    assert staged.status_code == 200 and staged.json()["stage_status"] == "ok"
+    assert staged.json()["measured"] == plain.json()["measured"]
+    assert set(staged.json()) == set(plain.json())                # response shape unchanged
 
 
 def test_stage_no_key(monkeypatch):
@@ -204,6 +231,7 @@ def test_stage_network_error_at_start(monkeypatch):
 
 @pytest.mark.parametrize("stage, status, expected", [(None, "off", "off"), (None, "no_key", "no_key"),
                                                      (None, "network_error", "network_error"),
+                                                     (None, "model_missing", "model_missing"),
                                                      (_BoomStage(), "ok", "network_error")])
 def test_measurement_survives_without_stage(monkeypatch, stage, status, expected):
     """Key missing, network failing (at start or on this photo) or provider off: 200, values present, stage_status set."""

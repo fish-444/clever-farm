@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import type { ItemState, Plant, ScanRecord } from "@/lib/scan/contract";
-import { cropLabel } from "@/lib/scan/crops";
-import { GONE_REASON, itemReason, placeLabel, summarize } from "@/lib/scan/logic";
+import { cropLabel, cropShort, shapeInfo } from "@/lib/scan/crops";
+import { compareWithLast, countNote, GONE_REASON, itemReason, summarize } from "@/lib/scan/logic";
 import { takenBackNote } from "@/lib/scan/remove-notes";
+import { endVisit } from "@/lib/scan/photo-session";
 import { getRepository } from "@/lib/scan/repository";
 import { MarkBadge, ShelfPhoto, TopBar } from "./parts";
 import { CheckSheet, EditSheet } from "./sheets";
@@ -14,9 +16,12 @@ import { useShelfData } from "./use-shelf-data";
 
 export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; scanId: string }) {
   const { data, error } = useShelfData(greenhouseId);
+  const router = useRouter();
   const [check, setCheck] = useState<{ open: boolean; start: string | null; n: number }>({ open: false, start: null, n: 0 });
   const [edit, setEdit] = useState<{ open: boolean; id: string | null; n: number }>({ open: false, id: null, n: 0 });
   const [askUndo, setAskUndo] = useState(false);
+  const [hot, setHot] = useState<string | null>(null); // the box a tapped "확인 필요" row points at
+  const photo = useRef<HTMLDivElement>(null);
 
   const back = `/greenhouses/${greenhouseId}`;
   if (error) return <p role="alert" className="p-4">불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
@@ -26,7 +31,11 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
   const gh = data.greenhouse;
 
   const n = summarize(rec);
-  const isRescan = data.scans.slice(data.scans.indexOf(rec) + 1).some((r) => !r.undone_at);
+  const prev = data.scans.slice(data.scans.indexOf(rec) + 1).find((r) => !r.undone_at);
+  const isRescan = !!prev;
+  const diff = compareWithLast(rec, prev);
+  const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
+  const potsNote = countNote(rec.scan);
   const isLatest = data.scans[0] === rec;
   const plantOf = (id: string | null) => data.active.find((p) => p.plant_id === id) ?? data.archived.find((p) => p.plant_id === id);
   const itemOf = (id: string) => rec.scan.items.find((x) => x.item_id === id)!;
@@ -50,7 +59,17 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
             이 스캔은 되돌렸어요. 온실은 스캔 전 상태예요.
           </p>
         )}
-        <ShelfPhoto rec={rec} onPick={openEdit} />
+        <div ref={photo} className="scroll-mt-16">
+          <ShelfPhoto rec={rec} onPick={openEdit} hot={hot} />
+        </div>
+        {diff && (
+          <p className="text-sm tabular-nums text-muted-foreground">
+            지난 스캔({new Date(diff.prevAt).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })})
+            {diff.plantsDiff === 0 && !diff.leavesDiff
+              ? "과 같아요"
+              : `보다 식물 ${signed(diff.plantsDiff)}${diff.leavesDiff != null ? ` · 잎 ${signed(diff.leavesDiff)}` : ""}`}
+          </p>
+        )}
         <p className="font-semibold tabular-nums" aria-live="polite">
           자동 등록 {n.auto} · 확인 필요 {n.needs_check} · 이번에 안 보임 {n.missing}
           {n.confirmed + n.edited > 0 && <span className="font-normal text-muted-foreground"> · 확인함 {n.confirmed + n.edited}</span>}
@@ -59,6 +78,11 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
         {rec.scan.items.length === 0 && (
           <p role="status" className="rounded-lg bg-info-soft px-3 py-2 text-info">
             식물을 찾지 못했어요. 지금 모델은 알로카시아만 찾아요.
+          </p>
+        )}
+        {potsNote && !rec.undone_at && (
+          <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">
+            {potsNote}
           </p>
         )}
         {rec.scan.grid_trusted === false && rec.scan.items.length > 0 && (
@@ -82,12 +106,21 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
                 {list.map((st) => {
                   const it = itemOf(st.item_id);
                   const p = plantOf(st.plant_id);
+                  const waiting = st.mark === "needs_check";
+                  const unknown = waiting && st.crop == null;
+                  const maybeOld = waiting && !unknown && it.match === "ambiguous";
+                  const crop = cropShort(st.crop);
                   return (
                     <li key={st.item_id} className="border-b last:border-b-0">
                       <button
                         type="button"
                         className="flex min-h-14 w-full items-start gap-3 py-3 text-left"
-                        onClick={() => openEdit(st.item_id)}
+                        // D121: a waiting row first shows which box it is; the box (or the button above) opens the check
+                        onClick={() => {
+                          if (!waiting) return openEdit(st.item_id);
+                          setHot(st.item_id);
+                          photo.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+                        }}
                         disabled={!!rec.undone_at}
                       >
                         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-extrabold">
@@ -95,25 +128,31 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-semibold">
-                            {p?.name ?? (st.mark === "excluded" ? "식물 아님" : "등록 전")}
+                            {unknown
+                              ? `${st.item_id}번 · 어떤 작물인지 골라 주세요`
+                              : maybeOld
+                                ? `${st.item_id}번 · ${crop}${endsOpen(crop) ? "로" : "으로"} 보여요`
+                                : (p?.name ?? (st.mark === "excluded" ? "식물 아님" : "등록 전"))}
                             {isRescan && st.is_new && st.plant_id && (
                               <span className="ml-1 rounded bg-accent px-1.5 text-[13px] text-accent-foreground">새 식물</span>
                             )}
                           </span>
-                          <span className="block text-sm text-muted-foreground">
-                            {cropLabel(st.crop)}
-                            {p?.cultivar_name ? ` · ${p.cultivar_name}` : ""} · {placeLabel(st.row, st.slot)}
-                          </span>
-                          {st.moved_from && (
-                            <span className="block text-sm font-semibold text-info">
-                              칸 이동: {placeLabel(st.moved_from.row, st.moved_from.slot)} → {placeLabel(st.row, st.slot)}
+                          {!unknown && !maybeOld && (
+                            <span className="block text-sm text-muted-foreground">
+                              {cropLabel(st.crop)}
+                              {p?.cultivar_name ? ` · ${p.cultivar_name}` : ""}
                             </span>
                           )}
-                          {st.mark === "needs_check" && (
-                            <span className="block text-sm text-warn">{itemReason(data.active, it, st).text}</span>
+                          {st.crop == null && it.shape_auto && (
+                            <span className="block text-sm text-muted-foreground">
+                              3D 모양 · {shapeInfo(it.shape_auto).label_ko} (사진 추정)
+                            </span>
+                          )}
+                          {waiting && !unknown && (
+                            <span className="block text-sm text-warn">{maybeOld ? "전에 있던 식물인지 확인해 주세요" : itemReason(data.active, it, st).text}</span>
                           )}
                         </span>
-                        <MarkBadge mark={st.mark} />
+                        {!waiting && <MarkBadge mark={st.mark} />}
                       </button>
                     </li>
                   );
@@ -141,6 +180,33 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
           </section>
         )}
 
+        {isLatest && !rec.undone_at && (
+          <div className="grid gap-2">
+            {n.needs_check > 0 && (
+              // D124: 끝내기 leaves unchecked plants as "확인 필요"; say so where the owner ends
+              <div role="status" className="flex items-center gap-2 rounded-lg bg-warn-soft py-1 pr-1 pl-3 text-warn">
+                <span className="flex-1">확인 안 한 식물 {n.needs_check}개가 남아 있어요</span>
+                <Button variant="outline" className="h-11 shrink-0 border bg-card text-foreground" onClick={() => openCheck(null)}>
+                  지금 확인하기
+                </Button>
+              </div>
+            )}
+            <Link href={`${back}/scan/new`} className={buttonVariants({ variant: "outline", size: "lg", className: "h-12 border bg-card text-base" })}>
+              같은 장소에 사진 더 추가
+            </Link>
+            <Button
+              size="lg"
+              className="h-12 text-base"
+              onClick={async () => {
+                const n = endVisit(gh.id);
+                if (n > 0) await getRepository().updateGreenhouse(gh.id, { photos_per_scan: n }).catch(() => undefined);
+                router.push(back);
+              }}
+            >
+              끝내기
+            </Button>
+          </div>
+        )}
         {isLatest && data.canUndoLatest && (
           <div className="rounded-2xl border bg-card p-4">
             {!askUndo ? (
@@ -218,7 +284,6 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
         key={`c${check.n}`}
         open={check.open}
         onOpenChange={(open) => setCheck((c) => ({ ...c, open }))}
-        gh={gh}
         plants={data.active}
         rec={rec}
         startId={check.start}
@@ -228,7 +293,6 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
           key={`e${edit.n}`}
           open={edit.open}
           onOpenChange={(open) => setEdit((e) => ({ ...e, open }))}
-          gh={gh}
           plants={data.active}
           rec={rec}
           itemId={edit.id}
@@ -236,6 +300,12 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
       )}
     </>
   );
+}
+
+/** 로 / 으로: no final consonant, or ㄹ, takes 로. */
+function endsOpen(word: string) {
+  const c = word.charCodeAt(word.length - 1) - 0xac00;
+  return c < 0 || c > 11171 || c % 28 === 0 || c % 28 === 8;
 }
 
 function MissingRow({
@@ -266,7 +336,7 @@ function MissingRow({
   return (
     <li className="space-y-2 border-b py-3 last:border-b-0">
       <p>
-        <b>{plant.name}</b> <span className="text-sm text-muted-foreground">· 마지막 자리 {placeLabel(plant.row, plant.slot)}</span>
+        <b>{plant.name}</b>
       </p>
       {done ? (
         <p role="status" className="text-sm font-semibold text-info">

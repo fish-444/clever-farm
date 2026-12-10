@@ -15,7 +15,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from api.scan_engine import (  # noqa: E402
-    LOW_CONFIDENCE, MSG_NO_GRID, MSG_NOT_READY, MSG_TOO_BIG, REASON_EDGE, REASON_GRID, REASON_SHARED, REASON_WIDE,
+    LOW_CONFIDENCE, MSG_NOT_READY, MSG_TOO_BIG, REASON_EDGE, REASON_GRID, REASON_SHARED, REASON_WIDE,
     Det, Grid, ModelsMissing, build_app, build_scan, leaf_counts, load_engine, place_of, read_manifest,
 )
 from api.scan_stub import MSG_FOREIGN_PHOTO, PlantIn  # noqa: E402
@@ -284,10 +284,14 @@ def test_too_big_photo_is_refused_in_korean():
     assert r.status_code == 413 and r.json()["detail"] == MSG_TOO_BIG
 
 
-def test_grid_is_required():
+def test_no_grid_means_no_slots_and_no_matching():
     c, _ = client()
     r = c.post("/v1/scan", headers=GOOD, json=body(grid=None))
-    assert r.status_code == 400 and r.json()["detail"] == MSG_NO_GRID
+    assert r.status_code == 200
+    j = r.json()
+    assert j["missing_now"] == [] and j["grid_trusted"] is True
+    assert all(it["match"] == "new_plant" and it["row"] == 1 for it in j["items"])
+    assert [it["slot"] for it in j["items"]] == list(range(1, len(j["items"]) + 1))
 
 
 def test_missing_models_say_so_and_never_answer_fake():
@@ -313,3 +317,29 @@ def test_load_engine_reports_a_missing_folder_or_bad_weights(tmp_path):
         raise AssertionError("bad sha256 accepted")
     except ModelsMissing as exc:
         assert "sha256" in str(exc)
+
+
+def test_build_scan_without_grid_ignores_known_plants():
+    dets = full_grid()
+    items, missing, trusted = build_scan(dets, [], SIZE, None, [plant("p", 1, 1)])
+    assert trusted and missing == [] and all(it["match"] == "new_plant" for it in items)
+    assert not any("칸" in (it["slot_reason"] or "") for it in items if it["slot_reason"])
+
+
+def test_expected_pots_echo_and_status_without_changing_items():
+    c, _ = client()
+    plain = c.post("/v1/scan", headers=GOOD, json=body()).json()
+    assert (plain["expected_pots"], plain["found_count"], plain["count_status"]) == (None, 6, "not_given")
+    for typed, status in ((6, "match"), (7, "fewer"), (5, "more")):
+        out = c.post("/v1/scan", headers=GOOD, json=body(expected_pots=typed)).json()
+        assert (out["expected_pots"], out["found_count"], out["count_status"]) == (typed, 6, status)
+        assert out["items"] == plain["items"] and out["missing_now"] == plain["missing_now"]
+    # empty field = the answer of before this change, plus the three count fields
+    assert set(plain) - {"expected_pots", "found_count", "count_status"} == {
+        "scan_id", "photo", "photo_size", "taken_at", "shelf_id", "engine", "items", "missing_now", "grid_trusted", "summary"}
+
+
+def test_expected_pots_out_of_range_is_422():
+    c, _ = client()
+    for bad in (0, 100, 1.5, "4"):
+        assert c.post("/v1/scan", headers=GOOD, json=body(expected_pots=bad)).status_code == 422

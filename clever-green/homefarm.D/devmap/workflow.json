@@ -54,7 +54,7 @@
    ],
    "switches": [],
    "notes": [
-    "runs on Kaggle (installs open_clip there); not imported by any app code yet (server planned)",
+    "runs on Kaggle (installs open_clip there); version 4 (CPU) finished 2026-12-09, its shape_probe.npz is what the D server loads",
     "wild iNaturalist photos excluded (owner 2026-12-08); auto shape when top-1 >= 0.5, else top 3"
    ]
   },
@@ -120,7 +120,7 @@
    "source_name": "phone_analysis/measure/v14.py",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 59,
+   "line": 72,
    "entry": "LocalV14Detector",
    "lane": "app",
    "group": "c_app",
@@ -238,13 +238,31 @@
    "notes": []
   },
   {
+   "id": "c.code.shape_suggest",
+   "kind": "code",
+   "label": "ShapeSuggester.suggest",
+   "source_name": "shape_suggest.py",
+   "repo": "C",
+   "path": "homefarm.C/phone_analysis/shape_suggest.py",
+   "line": 47,
+   "entry": "ShapeSuggester",
+   "lane": "app",
+   "group": "c_app",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "shared with D through HOMEFARM_C_PATH; crop = finder box as it is; auto shape at score >= 0.5 (C50)"
+   ]
+  },
+  {
    "id": "c.code.stage_join",
    "kind": "code",
    "label": "StageJoinDetector",
    "source_name": "phone_analysis/measure/v14.py",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 88,
+   "line": 101,
    "entry": "StageJoinDetector",
    "lane": "app",
    "group": "c_app",
@@ -260,12 +278,13 @@
     {
      "id": "c.switch.leaf_stage_provider",
      "name": "LEAF_STAGE_PROVIDER",
-     "default": "roboflow",
+     "default": "local",
      "when": "on"
     }
    ],
    "notes": [
-    "R1 WP3: no key / network error / off -> values still returned, stage_status says why"
+    "R1 WP3: no key / network error / off -> values still returned, stage_status says why",
+    "2026-12-09 (D114): default provider is local; weights missing or sha256 differs -> stage_status model_missing"
    ]
   },
   {
@@ -293,7 +312,7 @@
    "source_name": "find-old-leaf-and-others",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 28,
+   "line": 32,
    "entry": "serverless workflow",
    "lane": "app",
    "group": "c_app",
@@ -305,9 +324,18 @@
      "name": "ROBOFLOW_API_KEY_ALOCASIA",
      "default": null,
      "when": "set"
+    },
+    {
+     "id": "c.switch.leaf_stage_provider",
+     "name": "LEAF_STAGE_PROVIDER",
+     "default": "local",
+     "when": "roboflow"
     }
    ],
-   "notes": [],
+   "notes": [
+    "optional since 2026-12-09 (D114): only with LEAF_STAGE_PROVIDER=roboflow, kept for comparison; the deployed app does not call it",
+    "hidden_in_registration_release"
+   ],
    "workflow": "plant",
    "licence": "Roboflow terms (hosted model)",
    "dataset_licence": "July app labels",
@@ -322,27 +350,31 @@
    "path": "homefarm.C/model1/data_plan/notebooks/hfc-shape-export-261208/run.py",
    "line": 26,
    "entry": null,
-   "lane": "side_track",
+   "lane": "app",
    "group": "c_side",
    "inputs": [],
    "outputs": [],
    "switches": [],
    "notes": [
-    "C50 shape suggester: picks one of 20 3D shapes at registration"
+    "C50 shape suggester: suggests one of 18 shapes (all in the web's 20 3D shapes) per finder box at registration",
+    "D118: BioCLIP 2 (registry bioclip2, rev 2957b322, 1.7 GB) is read from local files only (manifest role shape_embed), never downloaded by the server",
+    "D119: probe v2 (captive photos only): owner crops top-1 972/1016, auto at 0.5 956, auto and wrong 9; iNat captive test 6398/6659",
+    "both registered 2026-12-10 (owner yes); Mendeley not checked yet; no number yet on boxes cut from shelf photos",
+    "laptop CPU: about 1.1-1.6 s per box, about 2.5 GB RAM (peak 4 GB at load)"
    ],
    "workflow": "shelf",
-   "licence": "MIT",
-   "dataset_licence": "TreeOfLife-200M; probe on own shape labels",
-   "commercial_ok": "yes",
+   "licence": "MIT (BioCLIP 2); shape probe: iNaturalist cc0/cc-by photos",
+   "dataset_licence": "TreeOfLife-200M; probe on iNaturalist captive photos (C50)",
+   "commercial_ok": "no",
    "model": {
-    "weights_path": null,
-    "bytes": null,
-    "sha256": null,
+    "weights_path": "C:/homefarm_data/clever_green_models/shape_probe_v2/shape_probe.npz",
+    "bytes": 57422,
+    "sha256": "8849fe70971219c2c163bd4abc6c22531b4594046347e2f99f4704c6ea2ee3ac",
     "licence": "MIT",
     "licence_source": "homefarm.C/model1/data_plan/notebooks/hfc-shape-export-261208/run.py:134",
-    "registered": false,
-    "metric": null,
-    "metric_source": null
+    "registered": true,
+    "metric": "status test_split_only",
+    "metric_source": "homefarm.C/models/registry.json:317"
    }
   },
   {
@@ -352,7 +384,7 @@
    "source_name": "canopy_detector_v14",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 23,
+   "line": 27,
    "entry": null,
    "lane": "app",
    "group": "c_app",
@@ -568,31 +600,38 @@
    "label": "Leaf-stage classifier",
    "source_name": "ResNet-18 (runs/261203_leaf_stage_v1)",
    "repo": "C",
-   "path": "homefarm.C/docs/model_list.md",
-   "line": 77,
-   "entry": null,
-   "lane": "research_frozen",
-   "group": "c_tools",
+   "path": "homefarm.C/phone_analysis/measure/v14.py",
+   "line": 175,
+   "entry": "LocalStageClassifier",
+   "lane": "app",
+   "group": "c_app",
    "inputs": [],
    "outputs": [],
-   "switches": [],
-   "notes": [
-    "named in docs only; no code in C or D loads it"
+   "switches": [
+    {
+     "id": "c.switch.leaf_stage_provider",
+     "name": "LEAF_STAGE_PROVIDER",
+     "default": "local",
+     "when": "local"
+    }
    ],
-   "found_in_code": false,
+   "notes": [
+    "2026-12-09 (D114): names the stage of every local leaf box in the app (out of research_frozen for this use only)",
+    "final model on all 175 photos; registered 2026-12-09 (owner yes); weights outside OneDrive, sha256 also pinned in v14.py"
+   ],
    "workflow": "plant",
    "licence": "BSD-3-Clause (torchvision ResNet-18)",
    "dataset_licence": "own photos (Alocasia, 175)",
    "commercial_ok": "unknown",
    "model": {
-    "weights_path": null,
-    "bytes": null,
-    "sha256": null,
+    "weights_path": "C:/homefarm_data/clever_green_models/leaf_stage_v1/final.pt",
+    "bytes": 44785483,
+    "sha256": "d3c2680070a8b7e1fd342e77711a3a4245548acbdc09d49b39ee33229d33811e",
     "licence": "unknown",
     "licence_source": null,
-    "registered": false,
-    "metric": "macro-F1 0.732 (0.671-0.795), 175 photos 5-fold",
-    "metric_source": "homefarm.C/docs/model_list.md:77"
+    "registered": true,
+    "metric": "cv macro-F1 0.732 (5-fold)",
+    "metric_source": "homefarm.C/models/registry.json:220"
    }
   },
   {
@@ -602,7 +641,7 @@
    "source_name": "leaf_box_detector_v14",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 24,
+   "line": 28,
    "entry": null,
    "lane": "app",
    "group": "c_app",
@@ -634,7 +673,7 @@
    "path": "homefarm.C/model1/plant_finder_261208/make_notebook.py",
    "line": 13,
    "entry": null,
-   "lane": "side_track",
+   "lane": "app",
    "group": "c_side",
    "inputs": [],
    "outputs": [],
@@ -643,23 +682,24 @@
     "C52: Roboflow Plant detection model v1 (854 photos, CC BY 4.0, commercial_ok unknown) + 140 v14 Alocasia photos",
     "step 1 of the C51 flow: boxes every plant -> shape suggestion per box -> measurement model per shape",
     "boxes often include the pot (17/30 sample); v14 canopy boxes do not",
-    "Kaggle kernel hfc-plant-finder-v1-261208 pushed, result not read; weights unregistered, not in D",
-    "R1 (D95, O11 = c): behind a switch, default v14; switch not built. Boxes only find plants and assign slots; size only from W-P v14 canopy",
-    "open (owner): conf / iou (v14 values as named placeholders until then), registering weights and copying to D; TRAIN_HOURS 10 is a placeholder"
+    "registered 2026-12-09 (owner yes) and in the D models manifest (role plant_finder)",
+    "D116: the D scan server's default finder (SCAN_FINDER=plant_finder; v14 by switch). Boxes only find plants; size only from W-P v14 canopy",
+    "owner photo (14 pots): 12 boxes, overlapping boxes and a missed fern cluster",
+    "open (owner): conf / iou / max_det are named placeholders"
    ],
    "workflow": "shelf",
    "licence": "AGPL-3.0 (ultralytics YOLO)",
    "dataset_licence": "Roboflow Plant detection model v1 (CC BY 4.0) + own 140",
    "commercial_ok": "unknown",
    "model": {
-    "weights_path": null,
-    "bytes": null,
-    "sha256": null,
+    "weights_path": "C:/homefarm_data/clever_green_models/plant_finder_v1/last.pt",
+    "bytes": 19263514,
+    "sha256": "55e2c3cbcb0ce4bd973b8aaec9e06020c963b8daf55dd369e79bb7e90068ed94",
     "licence": "unknown",
     "licence_source": null,
-    "registered": false,
-    "metric": null,
-    "metric_source": null
+    "registered": true,
+    "metric": "status test_split_only",
+    "metric_source": "homefarm.C/models/registry.json:237"
    }
   },
   {
@@ -680,7 +720,8 @@
     "also used by model2/mask_refine (C49): refine inside v14 leaf boxes + dense CRF (SimpleCRF), raw_extract only",
     "FARM_MASK_REFINE=off|inbox: on only on Kaggle (owner 2026-12-08), off on this PC and servers; not on the D server",
     "R1 (D95, O12): (a) not in the app now; (c) background proposal only after 20 human leaf masks",
-    "hand-over: homefarm.C docs/d_handoff_leaf_mask_refine.md"
+    "hand-over: homefarm.C docs/d_handoff_leaf_mask_refine.md",
+    "hidden_in_registration_release"
    ],
    "workflow": "plant",
    "licence": "Apache-2.0",
@@ -759,7 +800,7 @@
    "source_name": "env",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 35,
+   "line": 39,
    "entry": null,
    "group": "c_switch",
    "inputs": [],
@@ -813,14 +854,14 @@
    "source_name": "env",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 148,
+   "line": 246,
    "entry": null,
    "group": "c_switch",
    "inputs": [],
    "outputs": [],
    "switches": [],
    "notes": [
-    "default in code: 'roboflow'"
+    "default in code: 'local'"
    ],
    "lane": "app"
   },
@@ -831,7 +872,7 @@
    "source_name": "env",
    "repo": "C",
    "path": "homefarm.C/phone_analysis/measure/v14.py",
-   "line": 26,
+   "line": 30,
    "entry": null,
    "group": "c_switch",
    "inputs": [],
@@ -868,7 +909,7 @@
    "source_name": "supabase-store.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 229,
+   "line": 255,
    "entry": "POST {NEXT_PUBLIC_ANALYSIS_URL}/v1/scan",
    "lane": "app",
    "group": "d_web",
@@ -877,7 +918,8 @@
     "photo_path",
     "plants[]",
     "scan_index",
-    "grid"
+    "grid",
+    "expected_pots"
    ],
    "outputs": [
     "Scan JSON"
@@ -899,7 +941,7 @@
    "source_name": "logic.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/logic.ts",
-   "line": 192,
+   "line": 194,
    "entry": "applyScan",
    "lane": "app",
    "group": "d_web",
@@ -909,13 +951,31 @@
    "notes": []
   },
   {
+   "id": "d.code.auto_layout",
+   "kind": "code",
+   "label": "autoLayout (3D)",
+   "source_name": "layout.ts",
+   "repo": "D",
+   "path": "homefarm.D/web/lib/scan/layout.ts",
+   "line": 24,
+   "entry": "autoLayout",
+   "lane": "app",
+   "group": "d_web",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "D108: registration order, coalesce(placed_at, created_at); ignores x/z/place_row/place_slot"
+   ]
+  },
+  {
    "id": "d.code.build_scan",
    "kind": "code",
    "label": "build_scan",
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 141,
+   "line": 151,
    "entry": "build_scan",
    "lane": "app",
    "group": "d_api",
@@ -927,6 +987,7 @@
    ],
    "switches": [],
    "notes": [
+    "D106: grid optional; the web sends none, so no slots and no matching — missing_now, grid_trusted, row/slot deprecated",
     "crop_type always \"other\", crop_prob always null in code (no crop classifier)",
     "pot_box null for every item (no pot model)"
    ]
@@ -938,7 +999,7 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 290,
+   "line": 320,
    "entry": "storage_fetcher",
    "lane": "app",
    "group": "d_api",
@@ -958,7 +1019,7 @@
    "source_name": "supabase-store.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 223,
+   "line": 249,
    "entry": "SupabaseStore.markPhoto",
    "lane": "app",
    "group": "d_web",
@@ -989,10 +1050,17 @@
      "name": "NEXT_PUBLIC_MEASURE_URL",
      "default": "",
      "when": "on"
+    },
+    {
+     "id": "d.switch.release_web",
+     "name": "NEXT_PUBLIC_RELEASE",
+     "default": "full",
+     "when": "on"
     }
    ],
    "notes": [
-    "fire and forget after the record is saved (D79)"
+    "fire and forget after the record is saved (D79)",
+    "hidden_in_registration_release"
    ]
   },
   {
@@ -1002,7 +1070,7 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 332,
+   "line": 423,
    "entry": "/v1/measure",
    "lane": "app",
    "group": "d_api",
@@ -1015,11 +1083,35 @@
     "homefarm-c-plant-measure-1",
     "stage_status"
    ],
-   "switches": [],
+   "switches": [
+    {
+     "id": "d.switch.cg_release",
+     "name": "CG_RELEASE",
+     "default": "full",
+     "when": "on"
+    }
+   ],
    "notes": [
     "R1 WP1: the measure address lives on the D server; analyse code = shared homefarm.C phone_analysis/measure (HOMEFARM_C_PATH)",
-    "values only, writes nothing; same values as the old C route (api/tests/test_measure_parity.py)"
+    "values only, writes nothing; same values as the old C route (api/tests/test_measure_parity.py)",
+    "hidden_in_registration_release"
    ]
+  },
+  {
+   "id": "d.code.move_plants",
+   "kind": "code",
+   "label": "movePlants  (rpc)",
+   "source_name": "supabase-store.ts",
+   "repo": "D",
+   "path": "homefarm.D/web/lib/scan/supabase-store.ts",
+   "line": 219,
+   "entry": "SupabaseStore.movePlants",
+   "lane": "app",
+   "group": "d_web",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": []
   },
   {
    "id": "d.code.open_photo",
@@ -1028,7 +1120,7 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 219,
+   "line": 232,
    "entry": "open_photo",
    "lane": "app",
    "group": "d_api",
@@ -1068,7 +1160,7 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 239,
+   "line": 252,
    "entry": "read_manifest",
    "lane": "app",
    "group": "d_api",
@@ -1086,7 +1178,7 @@
    "source_name": "supabase-store.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 169,
+   "line": 175,
    "entry": "SupabaseStore.save",
    "lane": "app",
    "group": "d_web",
@@ -1102,7 +1194,7 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 352,
+   "line": 389,
    "entry": "/v1/scan",
    "lane": "app",
    "group": "d_api",
@@ -1110,7 +1202,10 @@
     "EngineRequest"
    ],
    "outputs": [
-    "Scan JSON"
+    "Scan JSON",
+    "expected_pots",
+    "found_count",
+    "count_status"
    ],
    "switches": [
     {
@@ -1121,7 +1216,8 @@
     }
    ],
    "notes": [
-    "server only answers, never writes to the database (D64)"
+    "server only answers, never writes to the database (D64)",
+    "expected_pots (owner's typed pots in the photo) only sets count_status; boxes never change (U1, D99)"
    ]
   },
   {
@@ -1131,7 +1227,7 @@
    "source_name": "scan_stub.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_stub.py",
-   "line": 109,
+   "line": 119,
    "entry": "/v1/scan",
    "lane": "app",
    "group": "d_api",
@@ -1152,13 +1248,58 @@
    ]
   },
   {
+   "id": "d.code.shapes_call",
+   "kind": "code",
+   "label": "shapes  (HTTP)",
+   "source_name": "supabase-store.ts",
+   "repo": "D",
+   "path": "homefarm.D/web/lib/scan/supabase-store.ts",
+   "line": 270,
+   "entry": "SupabaseStore.shapes",
+   "lane": "app",
+   "group": "d_web",
+   "inputs": [],
+   "outputs": [
+    "shape_top3",
+    "shape_auto",
+    "shape_status"
+   ],
+   "switches": [],
+   "notes": [
+    "D111: shape step right after the finder; a failed call never stops the registration"
+   ]
+  },
+  {
+   "id": "d.code.shapes_route",
+   "kind": "code",
+   "label": "POST /v1/scan/{scan_id}/shapes",
+   "source_name": "scan_engine.py",
+   "repo": "D",
+   "path": "homefarm.D/api/scan_engine.py",
+   "line": 375,
+   "entry": "/v1/scan/{scan_id}/shapes",
+   "lane": "app",
+   "group": "d_api",
+   "inputs": [],
+   "outputs": [
+    "items[].shape_top3",
+    "items[].shape_auto",
+    "shape_model",
+    "shape_status"
+   ],
+   "switches": [],
+   "notes": [
+    "D111 / D118: probe (manifest role shape_probe) + BioCLIP 2 (role shape_embed), every file sha256-checked, local files only; missing or wrong -> shape_status model_missing, shapes null"
+   ]
+  },
+  {
    "id": "d.code.start_scan",
    "kind": "code",
    "label": "startScan",
    "source_name": "backend-repository.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/backend-repository.ts",
-   "line": 257,
+   "line": 276,
    "entry": "BackendRepository.startScan",
    "lane": "app",
    "group": "d_web",
@@ -1179,7 +1320,7 @@
    "source_name": "supabase-store.ts",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 199,
+   "line": 225,
    "entry": "SupabaseStore.uploadScanPhoto",
    "lane": "app",
    "group": "d_web",
@@ -1216,14 +1357,14 @@
    "source_name": "scan_engine.py",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 281,
+   "line": null,
    "entry": "YoloEngine.detect",
    "lane": "app",
    "group": "d_api",
    "inputs": [],
    "outputs": [
     "canopies[Det]",
-    "leaves[Box]"
+    "leaves[Box] | None"
    ],
    "switches": [
     {
@@ -1231,9 +1372,42 @@
      "name": "CG_MODELS_DIR",
      "default": null,
      "when": "set"
+    },
+    {
+     "id": "d.switch.scan_finder",
+     "name": "SCAN_FINDER",
+     "default": "plant_finder",
+     "when": "on"
+    },
+    {
+     "id": "d.switch.scan_leaf_count",
+     "name": "SCAN_LEAF_COUNT",
+     "default": "on",
+     "when": "on"
     }
    ],
    "notes": []
+  },
+  {
+   "id": "d.input.move_button",
+   "kind": "input",
+   "label": "장소 옮기기",
+   "source_name": "greenhouse-view.tsx",
+   "repo": "D",
+   "path": "homefarm.D/web/components/scan/greenhouse-view.tsx",
+   "line": 307,
+   "entry": "PlantsTab",
+   "lane": "app",
+   "group": "d_web",
+   "inputs": [],
+   "outputs": [
+    "plant ids",
+    "target place"
+   ],
+   "switches": [],
+   "notes": [
+    "D107: single (plant sheet) or multi-select; 되돌리기 moves back"
+   ]
   },
   {
    "id": "d.input.photo",
@@ -1242,7 +1416,7 @@
    "source_name": "scan-new.tsx",
    "repo": "D",
    "path": "homefarm.D/web/components/scan/scan-new.tsx",
-   "line": 39,
+   "line": 78,
    "entry": "ScanNew",
    "lane": "app",
    "group": "d_web",
@@ -1252,6 +1426,26 @@
    ],
    "switches": [],
    "notes": []
+  },
+  {
+   "id": "d.input.place_picker",
+   "kind": "input",
+   "label": "어디에 둘까요? (place picker)",
+   "source_name": "scan-new.tsx",
+   "repo": "D",
+   "path": "homefarm.D/web/components/scan/scan-new.tsx",
+   "line": 259,
+   "entry": "ScanNew",
+   "lane": "app",
+   "group": "d_web",
+   "inputs": [],
+   "outputs": [
+    "greenhouseId"
+   ],
+   "switches": [],
+   "notes": [
+    "D106: replaces the slot step; no grid is sent"
+   ]
   },
   {
    "id": "d.input.plant_photo",
@@ -1272,7 +1466,8 @@
    ],
    "switches": [],
    "notes": [
-    "W-P entry (D78): one plant, one photo"
+    "W-P entry (D78): one plant, one photo",
+    "hidden_in_registration_release"
    ]
   },
   {
@@ -1282,7 +1477,7 @@
    "source_name": "canopy_detector_v14/last.pt (copy)",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 283,
+   "line": 313,
    "entry": "role canopy",
    "lane": "app",
    "group": "d_api",
@@ -1312,7 +1507,7 @@
    "source_name": "leaf_box_detector_v14/last.pt (copy)",
    "repo": "D",
    "path": "homefarm.D/api/scan_engine.py",
-   "line": 284,
+   "line": 314,
    "entry": "role leaf",
    "lane": "app",
    "group": "d_api",
@@ -1362,7 +1557,7 @@
    "source_name": "public.plants",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 132,
+   "line": 138,
    "entry": null,
    "lane": "app",
    "group": "d_db",
@@ -1411,14 +1606,21 @@
     "items[].registration_status",
     "items[].registered_by",
     "items[].leaf_count",
+    "items[].shape_top3",
+    "items[].shape_auto",
     "scan_id",
     "photo",
     "photo_size",
     "taken_at",
     "shelf_id",
     "engine",
+    "shape_model",
+    "shape_status",
     "missing_now",
     "grid_trusted",
+    "expected_pots",
+    "found_count",
+    "count_status",
     "summary"
    ],
    "switches": [],
@@ -1482,6 +1684,22 @@
    "line": 141,
    "entry": null,
    "lane": "unreached",
+   "group": "d_db",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": []
+  },
+  {
+   "id": "d.store.move_plants",
+   "kind": "store",
+   "label": "move_plants()",
+   "source_name": "Postgres function",
+   "repo": "D",
+   "path": "homefarm.D/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql",
+   "line": 20,
+   "entry": null,
+   "lane": "app",
    "group": "d_db",
    "inputs": [],
    "outputs": [],
@@ -1575,7 +1793,7 @@
    "source_name": "env",
    "repo": "D",
    "path": "homefarm.D/web/lib/scan/supabase-store.ts",
-   "line": 113,
+   "line": 119,
    "entry": null,
    "group": "d_switch",
    "inputs": [],
@@ -1593,7 +1811,7 @@
    "source_name": "env",
    "repo": "D",
    "path": "homefarm.D/api/run_server.py",
-   "line": 50,
+   "line": 38,
    "entry": null,
    "group": "d_switch",
    "inputs": [],
@@ -1605,13 +1823,31 @@
    "lane": "app"
   },
   {
+   "id": "d.switch.cg_release",
+   "kind": "switch",
+   "label": "CG_RELEASE",
+   "source_name": "env",
+   "repo": "D",
+   "path": "homefarm.D/api/run_server.py",
+   "line": 32,
+   "entry": null,
+   "group": "d_switch",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "default in code: 'full'"
+   ],
+   "lane": "app"
+  },
+  {
    "id": "d.switch.cg_scan_engine",
    "kind": "switch",
    "label": "CG_SCAN_ENGINE",
    "source_name": "env",
    "repo": "D",
    "path": "homefarm.D/api/run_server.py",
-   "line": 41,
+   "line": 71,
    "entry": null,
    "group": "d_switch",
    "inputs": [],
@@ -1637,6 +1873,60 @@
    "switches": [],
    "notes": [
     "default in code: ''"
+   ],
+   "lane": "app"
+  },
+  {
+   "id": "d.switch.release_web",
+   "kind": "switch",
+   "label": "NEXT_PUBLIC_RELEASE",
+   "source_name": "env",
+   "repo": "D",
+   "path": "homefarm.D/web/lib/release.ts",
+   "line": 7,
+   "entry": null,
+   "group": "d_switch",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "default in code: 'full'"
+   ],
+   "lane": "app"
+  },
+  {
+   "id": "d.switch.scan_finder",
+   "kind": "switch",
+   "label": "SCAN_FINDER",
+   "source_name": "env",
+   "repo": "D",
+   "path": "homefarm.D/api/run_server.py",
+   "line": 35,
+   "entry": null,
+   "group": "d_switch",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "default in code: 'plant_finder'"
+   ],
+   "lane": "app"
+  },
+  {
+   "id": "d.switch.scan_leaf_count",
+   "kind": "switch",
+   "label": "SCAN_LEAF_COUNT",
+   "source_name": "env",
+   "repo": "D",
+   "path": "homefarm.D/api/run_server.py",
+   "line": 37,
+   "entry": null,
+   "group": "d_switch",
+   "inputs": [],
+   "outputs": [],
+   "switches": [],
+   "notes": [
+    "default in code: 'on'"
    ],
    "lane": "app"
   }
@@ -1753,11 +2043,11 @@
     "leaf boxes"
    ],
    "evidence": [
-    "homefarm.D/api/measure_route.py:53"
+    "homefarm.D/api/measure_route.py:54"
    ],
    "verified": true,
-   "gated_by": "c.switch.roboflow_key_alocasia",
-   "gate_when": "set"
+   "gated_by": null,
+   "gate_when": null
   },
   {
    "from": "c.code.local_v14",
@@ -1767,7 +2057,7 @@
     "image"
    ],
    "evidence": [
-    "homefarm.C/phone_analysis/measure/v14.py:40"
+    "homefarm.C/phone_analysis/measure/v14.py:53"
    ],
    "verified": true,
    "gated_by": null,
@@ -1945,6 +2235,20 @@
    "gate_when": null
   },
   {
+   "from": "c.code.shape_suggest",
+   "to": "c.model.bioclip2",
+   "kind": "data",
+   "data": [
+    "box crops"
+   ],
+   "evidence": [
+    "homefarm.C/phone_analysis/shape_suggest.py:64"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
    "from": "c.code.stage_join",
    "to": "c.ext.roboflow_stage",
    "kind": "data",
@@ -1952,11 +2256,26 @@
     "image"
    ],
    "evidence": [
-    "homefarm.C/phone_analysis/measure/v14.py:166"
+    "homefarm.C/phone_analysis/measure/v14.py:270"
    ],
    "verified": true,
-   "gated_by": "c.switch.roboflow_key_alocasia",
-   "gate_when": "set"
+   "gated_by": "c.switch.leaf_stage_provider",
+   "gate_when": "roboflow"
+  },
+  {
+   "from": "c.code.stage_join",
+   "to": "c.model.leaf_stage_local",
+   "kind": "data",
+   "data": [
+    "image",
+    "leaf boxes"
+   ],
+   "evidence": [
+    "homefarm.C/phone_analysis/measure/v14.py:257"
+   ],
+   "verified": true,
+   "gated_by": "c.switch.leaf_stage_provider",
+   "gate_when": "local"
   },
   {
    "from": "c.code.yolo_box",
@@ -1968,7 +2287,7 @@
    ],
    "evidence": [
     "homefarm.C/phone_analysis/providers/yolo_box.py:20",
-    "homefarm.C/phone_analysis/measure/v14.py:23"
+    "homefarm.C/phone_analysis/measure/v14.py:27"
    ],
    "verified": true,
    "gated_by": null,
@@ -1984,7 +2303,23 @@
    ],
    "evidence": [
     "homefarm.C/phone_analysis/providers/yolo_box.py:20",
-    "homefarm.C/phone_analysis/measure/v14.py:24"
+    "homefarm.C/phone_analysis/measure/v14.py:28"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "c.model.bioclip2",
+   "to": "d.code.shapes_call",
+   "kind": "data",
+   "data": [
+    "shape_top3",
+    "shape_auto"
+   ],
+   "evidence": [
+    "homefarm.C/phone_analysis/shape_suggest.py:35",
+    "homefarm.D/api/shape_route.py:90"
    ],
    "verified": true,
    "gated_by": null,
@@ -2047,6 +2382,21 @@
    "verified": true,
    "gated_by": null,
    "gate_when": null
+  },
+  {
+   "from": "c.model.plant_finder_v1",
+   "to": "d.code.build_scan",
+   "kind": "data",
+   "data": [
+    "plant boxes",
+    "conf"
+   ],
+   "evidence": [
+    "homefarm.D/api/scan_engine.py:402"
+   ],
+   "verified": true,
+   "gated_by": "d.switch.scan_finder",
+   "gate_when": "plant_finder"
   },
   {
    "from": "c.store.raw_extract_dir",
@@ -2120,8 +2470,8 @@
     "Authorization: Bearer"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:234",
-    "homefarm.D/api/scan_engine.py:352"
+    "homefarm.D/web/lib/scan/supabase-store.ts:260",
+    "homefarm.D/api/scan_engine.py:389"
    ],
    "verified": true,
    "gated_by": "d.switch.cg_scan_engine",
@@ -2135,8 +2485,8 @@
     "ScanRequest JSON"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:234",
-    "homefarm.D/api/run_server.py:42"
+    "homefarm.D/web/lib/scan/supabase-store.ts:260",
+    "homefarm.D/api/run_server.py:72"
    ],
    "verified": true,
    "gated_by": "d.switch.cg_scan_engine",
@@ -2153,7 +2503,7 @@
     "versions"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:171"
+    "homefarm.D/web/lib/scan/supabase-store.ts:177"
    ],
    "verified": true,
    "gated_by": null,
@@ -2170,8 +2520,8 @@
     "engine"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:372",
-    "homefarm.D/web/lib/scan/backend-repository.ts:282"
+    "homefarm.D/api/scan_engine.py:410",
+    "homefarm.D/web/lib/scan/backend-repository.ts:311"
    ],
    "verified": true,
    "gated_by": null,
@@ -2185,7 +2535,7 @@
     "photo bytes"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:362"
+    "homefarm.D/api/scan_engine.py:383"
    ],
    "verified": true,
    "gated_by": null,
@@ -2200,7 +2550,7 @@
     "scan_id"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:226"
+    "homefarm.D/web/lib/scan/supabase-store.ts:252"
    ],
    "verified": true,
    "gated_by": null,
@@ -2265,7 +2615,7 @@
     "raw bytes"
    ],
    "evidence": [
-    "homefarm.D/api/measure_route.py:73"
+    "homefarm.D/api/measure_route.py:74"
    ],
    "verified": true,
    "gated_by": null,
@@ -2282,7 +2632,22 @@
     "stage_status"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:349"
+    "homefarm.D/api/scan_engine.py:440"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.code.move_plants",
+   "to": "d.store.move_plants",
+   "kind": "data",
+   "data": [
+    "p_plant_ids",
+    "p_to_workbench"
+   ],
+   "evidence": [
+    "homefarm.D/web/lib/scan/supabase-store.ts:219"
    ],
    "verified": true,
    "gated_by": null,
@@ -2296,7 +2661,7 @@
     "PIL RGB image"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:363"
+    "homefarm.D/api/scan_engine.py:399"
    ],
    "verified": true,
    "gated_by": "d.switch.cg_models_dir",
@@ -2311,7 +2676,7 @@
     "path"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:205"
+    "homefarm.D/web/lib/scan/supabase-store.ts:231"
    ],
    "verified": true,
    "gated_by": null,
@@ -2329,7 +2694,7 @@
     "p_versions"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:169"
+    "homefarm.D/web/lib/scan/supabase-store.ts:175"
    ],
    "verified": true,
    "gated_by": null,
@@ -2344,7 +2709,7 @@
     "token"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:362"
+    "homefarm.D/api/scan_engine.py:383"
    ],
    "verified": true,
    "gated_by": null,
@@ -2359,11 +2724,56 @@
    ],
    "evidence": [
     "homefarm.D/api/scan_stub.py:41",
-    "homefarm.D/web/lib/scan/backend-repository.ts:282"
+    "homefarm.D/web/lib/scan/backend-repository.ts:311"
    ],
    "verified": true,
    "gated_by": "d.switch.cg_scan_engine",
    "gate_when": "stub"
+  },
+  {
+   "from": "d.code.shapes_call",
+   "to": "d.code.apply_scan",
+   "kind": "data",
+   "data": [
+    "scan items + shape suggestions"
+   ],
+   "evidence": [
+    "homefarm.D/web/lib/scan/backend-repository.ts:308"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.code.shapes_call",
+   "to": "d.code.shapes_route",
+   "kind": "data",
+   "data": [
+    "photo_path",
+    "items[{item_id, box}]",
+    "Bearer token"
+   ],
+   "evidence": [
+    "homefarm.D/web/lib/scan/supabase-store.ts:274"
+   ],
+   "verified": true,
+   "gated_by": "d.switch.analysis_url",
+   "gate_when": "set"
+  },
+  {
+   "from": "d.code.shapes_route",
+   "to": "c.code.shape_suggest",
+   "kind": "data",
+   "data": [
+    "PIL image",
+    "boxes"
+   ],
+   "evidence": [
+    "homefarm.D/api/shape_route.py:70"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
   },
   {
    "from": "d.code.start_scan",
@@ -2374,10 +2784,11 @@
     "photo_path",
     "plants[]",
     "scan_index",
-    "grid"
+    "grid",
+    "expected_pots"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/backend-repository.ts:276"
+    "homefarm.D/web/lib/scan/backend-repository.ts:295"
    ],
    "verified": true,
    "gated_by": null,
@@ -2393,7 +2804,23 @@
     "scanId"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/backend-repository.ts:285"
+    "homefarm.D/web/lib/scan/backend-repository.ts:314"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.code.start_scan",
+   "to": "d.code.shapes_call",
+   "kind": "data",
+   "data": [
+    "scan_id",
+    "photo_path",
+    "boxes"
+   ],
+   "evidence": [
+    "homefarm.D/web/lib/scan/backend-repository.ts:306"
    ],
    "verified": true,
    "gated_by": null,
@@ -2408,7 +2835,7 @@
     "photo"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/backend-repository.ts:260"
+    "homefarm.D/web/lib/scan/backend-repository.ts:279"
    ],
    "verified": true,
    "gated_by": null,
@@ -2422,7 +2849,7 @@
     "photo Blob"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:201"
+    "homefarm.D/web/lib/scan/supabase-store.ts:227"
    ],
    "verified": true,
    "gated_by": null,
@@ -2442,11 +2869,29 @@
     "analysis_status=pending"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:207"
+    "homefarm.D/web/lib/scan/supabase-store.ts:233"
    ],
    "verified": true,
    "gated_by": null,
    "gate_when": null
+  },
+  {
+   "from": "d.code.yolo_engine",
+   "to": "c.model.plant_finder_v1",
+   "kind": "data",
+   "data": [
+    "image",
+    "conf",
+    "iou",
+    "max_det",
+    "imgsz"
+   ],
+   "evidence": [
+    "homefarm.D/api/scan_engine.py:277"
+   ],
+   "verified": true,
+   "gated_by": "d.switch.scan_finder",
+   "gate_when": "plant_finder"
   },
   {
    "from": "d.code.yolo_engine",
@@ -2456,7 +2901,7 @@
     "CG_MODELS_DIR"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:261"
+    "homefarm.D/api/scan_engine.py:276"
    ],
    "verified": true,
    "gated_by": "d.switch.cg_models_dir",
@@ -2472,7 +2917,7 @@
     "imgsz"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:283"
+    "homefarm.D/api/scan_engine.py:313"
    ],
    "verified": true,
    "gated_by": null,
@@ -2488,7 +2933,22 @@
     "imgsz"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:284"
+    "homefarm.D/api/scan_engine.py:314"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.input.move_button",
+   "to": "d.code.move_plants",
+   "kind": "data",
+   "data": [
+    "plantIds",
+    "to"
+   ],
+   "evidence": [
+    "homefarm.D/web/components/scan/greenhouse-view.tsx:307"
    ],
    "verified": true,
    "gated_by": null,
@@ -2499,10 +2959,25 @@
    "to": "d.code.start_scan",
    "kind": "data",
    "data": [
-    "photo Blob"
+    "photo Blob",
+    "expected_pots (optional)"
    ],
    "evidence": [
-    "homefarm.D/web/components/scan/scan-new.tsx:39"
+    "homefarm.D/web/components/scan/scan-new.tsx:78"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.input.place_picker",
+   "to": "d.code.start_scan",
+   "kind": "data",
+   "data": [
+    "greenhouseId"
+   ],
+   "evidence": [
+    "homefarm.D/web/components/scan/scan-new.tsx:78"
    ],
    "verified": true,
    "gated_by": null,
@@ -2533,7 +3008,7 @@
     "conf"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:364"
+    "homefarm.D/api/scan_engine.py:402"
    ],
    "verified": true,
    "gated_by": null,
@@ -2547,7 +3022,7 @@
     "leaf boxes"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:364"
+    "homefarm.D/api/scan_engine.py:402"
    ],
    "verified": true,
    "gated_by": null,
@@ -2575,7 +3050,7 @@
     "photo bytes"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:295"
+    "homefarm.D/api/scan_engine.py:325"
    ],
    "verified": true,
    "gated_by": null,
@@ -2589,7 +3064,24 @@
     "photo bytes (caller's token)"
    ],
    "evidence": [
-    "homefarm.D/api/scan_engine.py:341"
+    "homefarm.D/api/scan_engine.py:432"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.store.move_plants",
+   "to": "d.store.plants",
+   "kind": "data",
+   "data": [
+    "workbench_id",
+    "placed_at",
+    "place_row = null",
+    "place_slot = null"
+   ],
+   "evidence": [
+    "homefarm.D/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql:51"
    ],
    "verified": true,
    "gated_by": null,
@@ -2612,13 +3104,30 @@
   },
   {
    "from": "d.store.plants",
+   "to": "d.code.auto_layout",
+   "kind": "data",
+   "data": [
+    "created_at",
+    "placed_at",
+    "canopy_cm (W-P)"
+   ],
+   "evidence": [
+    "homefarm.D/web/lib/scan/supabase-store.ts:61",
+    "homefarm.D/web/lib/scan/layout.ts:14"
+   ],
+   "verified": true,
+   "gated_by": null,
+   "gate_when": null
+  },
+  {
+   "from": "d.store.plants",
    "to": "d.output.plants_rows",
    "kind": "data",
    "data": [
     "plant columns"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:132"
+    "homefarm.D/web/lib/scan/supabase-store.ts:138"
    ],
    "verified": true,
    "gated_by": null,
@@ -2651,8 +3160,8 @@
     "crop_name",
     "shape_key",
     "plant_status",
-    "place_row",
-    "place_slot",
+    "place_row (deprecated, D106)",
+    "place_slot (deprecated, D106)",
     "status"
    ],
    "evidence": [
@@ -2687,7 +3196,7 @@
     "result (Scan JSON)"
    ],
    "evidence": [
-    "homefarm.D/web/lib/scan/supabase-store.ts:102"
+    "homefarm.D/web/lib/scan/supabase-store.ts:108"
    ],
    "verified": true,
    "gated_by": null,
@@ -2928,31 +3437,37 @@
     "repo": "D",
     "method": "GET",
     "path": "/health",
-    "at": "homefarm.D/api/scan_engine.py:324"
+    "at": "homefarm.D/api/scan_engine.py:358"
+   },
+   {
+    "repo": "D",
+    "method": "POST",
+    "path": "/v1/scan/{scan_id}/shapes",
+    "at": "homefarm.D/api/scan_engine.py:375"
+   },
+   {
+    "repo": "D",
+    "method": "POST",
+    "path": "/v1/scan",
+    "at": "homefarm.D/api/scan_engine.py:389"
    },
    {
     "repo": "D",
     "method": "POST",
     "path": "/v1/measure",
-    "at": "homefarm.D/api/scan_engine.py:332"
-   },
-   {
-    "repo": "D",
-    "method": "POST",
-    "path": "/v1/scan",
-    "at": "homefarm.D/api/scan_engine.py:352"
+    "at": "homefarm.D/api/scan_engine.py:423"
    },
    {
     "repo": "D",
     "method": "GET",
     "path": "/health",
-    "at": "homefarm.D/api/scan_stub.py:105"
+    "at": "homefarm.D/api/scan_stub.py:115"
    },
    {
     "repo": "D",
     "method": "POST",
     "path": "/v1/scan",
-    "at": "homefarm.D/api/scan_stub.py:109"
+    "at": "homefarm.D/api/scan_stub.py:119"
    }
   ],
   "switches": [
@@ -3030,6 +3545,12 @@
    },
    {
     "repo": "C",
+    "name": "CG_MODELS_DIR",
+    "default": "C:/homefarm_data/clever_green_models",
+    "at": "homefarm.C/phone_analysis/measure/v14.py:47"
+   },
+   {
+    "repo": "C",
     "name": "CONFIDENCE",
     "default": "25",
     "at": "homefarm.C/phone_analysis/measure/roboflow_common.py:36"
@@ -3062,7 +3583,7 @@
     "repo": "C",
     "name": "FARM_CANOPY_MODEL",
     "default": "canopy_detector_v14",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:23"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:27"
    },
    {
     "repo": "C",
@@ -3086,7 +3607,7 @@
     "repo": "C",
     "name": "FARM_LEAF_DUP_RULE",
     "default": "off",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:35"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:39"
    },
    {
     "repo": "C",
@@ -3098,7 +3619,13 @@
     "repo": "C",
     "name": "FARM_LEAF_MODEL",
     "default": "leaf_box_detector_v14",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:24"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:28"
+   },
+   {
+    "repo": "C",
+    "name": "FARM_LEAF_STAGE_WEIGHTS",
+    "default": null,
+    "at": "homefarm.C/phone_analysis/measure/v14.py:46"
    },
    {
     "repo": "C",
@@ -3146,7 +3673,7 @@
     "repo": "C",
     "name": "FARM_STAGE_JOIN_IOU",
     "default": "0.3",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:31"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:35"
    },
    {
     "repo": "C",
@@ -3596,7 +4123,7 @@
     "repo": "C",
     "name": "ROBOFLOW_STAGE_MODEL_ID",
     "default": "",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:29"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:33"
    },
    {
     "repo": "C",
@@ -3608,7 +4135,7 @@
     "repo": "C",
     "name": "ROBOFLOW_WORKFLOW_ID",
     "default": "find-old-leaf-and-others",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:28"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:32"
    },
    {
     "repo": "C",
@@ -3632,7 +4159,7 @@
     "repo": "C",
     "name": "ROBOFLOW_WORKSPACE",
     "default": "s-workspace-br86f",
-    "at": "homefarm.C/phone_analysis/measure/v14.py:27"
+    "at": "homefarm.C/phone_analysis/measure/v14.py:31"
    },
    {
     "repo": "C",
@@ -3740,19 +4267,19 @@
     "repo": "D",
     "name": "CAM_HEIGHT_CM",
     "default": "0",
-    "at": "homefarm.D/api/measure_route.py:57"
+    "at": "homefarm.D/api/measure_route.py:58"
    },
    {
     "repo": "D",
     "name": "CG_HOST",
     "default": "127.0.0.1",
-    "at": "homefarm.D/api/run_server.py:39"
+    "at": "homefarm.D/api/run_server.py:69"
    },
    {
     "repo": "D",
     "name": "CG_MODELS_DIR",
     "default": null,
-    "at": "homefarm.D/api/run_server.py:50"
+    "at": "homefarm.D/api/run_server.py:38"
    },
    {
     "repo": "D",
@@ -3762,9 +4289,15 @@
    },
    {
     "repo": "D",
+    "name": "CG_RELEASE",
+    "default": "full",
+    "at": "homefarm.D/api/run_server.py:32"
+   },
+   {
+    "repo": "D",
     "name": "CG_SCAN_ENGINE",
     "default": "real",
-    "at": "homefarm.D/api/run_server.py:41"
+    "at": "homefarm.D/api/run_server.py:71"
    },
    {
     "repo": "D",
@@ -3776,13 +4309,19 @@
     "repo": "D",
     "name": "NEXT_PUBLIC_ANALYSIS_URL",
     "default": "",
-    "at": "homefarm.D/web/lib/scan/supabase-store.ts:113"
+    "at": "homefarm.D/web/lib/scan/supabase-store.ts:119"
    },
    {
     "repo": "D",
     "name": "NEXT_PUBLIC_MEASURE_URL",
     "default": "",
     "at": "homefarm.D/web/lib/records/supabase-records.ts:146"
+   },
+   {
+    "repo": "D",
+    "name": "NEXT_PUBLIC_RELEASE",
+    "default": null,
+    "at": "homefarm.D/web/lib/release.ts:6"
    },
    {
     "repo": "D",
@@ -3806,13 +4345,25 @@
     "repo": "D",
     "name": "NODE_ENV",
     "default": null,
-    "at": "homefarm.D/web/components/scan/demo-banner.tsx:75"
+    "at": "homefarm.D/web/components/scan/demo-banner.tsx:76"
    },
    {
     "repo": "D",
     "name": "PORT",
     "default": null,
-    "at": "homefarm.D/api/run_server.py:38"
+    "at": "homefarm.D/api/run_server.py:68"
+   },
+   {
+    "repo": "D",
+    "name": "SCAN_FINDER",
+    "default": "plant_finder",
+    "at": "homefarm.D/api/run_server.py:35"
+   },
+   {
+    "repo": "D",
+    "name": "SCAN_LEAF_COUNT",
+    "default": "on\" if release == \"full\" else \"off",
+    "at": "homefarm.D/api/run_server.py:37"
    },
    {
     "repo": "D",
@@ -3843,6 +4394,26 @@
     "sha_matches_registry": null
    },
    {
+    "path": "C:/homefarm_data/clever_green_models/bioclip2/open_clip_config.json",
+    "exists": true,
+    "bytes": 534,
+    "sha256": "1bf947e96e943fe50efd5c3e26c37f843a2fa3c358967719a68c8a6d17ce68c8",
+    "registered": true,
+    "registry_name": "bioclip2",
+    "registry_role": "config",
+    "sha_matches_registry": true
+   },
+   {
+    "path": "C:/homefarm_data/clever_green_models/bioclip2/open_clip_model.safetensors",
+    "exists": true,
+    "bytes": 1710517724,
+    "sha256": "b7b2bf6fbc95799e42630e394cf95803892ab447c1a8ab629dbc82fbeaf7dfef",
+    "registered": true,
+    "registry_name": "bioclip2",
+    "registry_role": "weights",
+    "sha_matches_registry": true
+   },
+   {
     "path": "C:/homefarm_data/clever_green_models/canopy_detector_v14/last.pt",
     "exists": true,
     "bytes": 19229722,
@@ -3861,6 +4432,36 @@
     "registry_name": null,
     "registry_role": null,
     "sha_matches_registry": null
+   },
+   {
+    "path": "C:/homefarm_data/clever_green_models/leaf_stage_v1/final.pt",
+    "exists": true,
+    "bytes": 44785483,
+    "sha256": "d3c2680070a8b7e1fd342e77711a3a4245548acbdc09d49b39ee33229d33811e",
+    "registered": true,
+    "registry_name": "leaf_stage_classifier_v1",
+    "registry_role": "final model, all 175 images, final.pt",
+    "sha_matches_registry": true
+   },
+   {
+    "path": "C:/homefarm_data/clever_green_models/plant_finder_v1/last.pt",
+    "exists": true,
+    "bytes": 19263514,
+    "sha256": "55e2c3cbcb0ce4bd973b8aaec9e06020c963b8daf55dd369e79bb7e90068ed94",
+    "registered": true,
+    "registry_name": "plant_finder_v1",
+    "registry_role": "final model, last.pt",
+    "sha_matches_registry": true
+   },
+   {
+    "path": "C:/homefarm_data/clever_green_models/shape_probe_v2/shape_probe.npz",
+    "exists": true,
+    "bytes": 57422,
+    "sha256": "8849fe70971219c2c163bd4abc6c22531b4594046347e2f99f4704c6ea2ee3ac",
+    "registered": true,
+    "registry_name": "shape_probe_v2",
+    "registry_role": "probe",
+    "sha_matches_registry": true
    },
    {
     "path": "C:/homefarm_data/homefarm_c_work/organ_g4r3/output/final.pt",
@@ -4131,7 +4732,10 @@
      "homefarm.D/supabase/migrations/20261206053721_import_my_data.sql:89",
      "homefarm.D/supabase/migrations/20261206054131_import_my_data_column_defaults.sql:91",
      "homefarm.D/supabase/migrations/20261207104941_crop_group_shape.sql:65",
-     "homefarm.D/web/lib/scan/supabase-store.ts:191"
+     "homefarm.D/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql:18",
+     "homefarm.D/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql:55",
+     "homefarm.D/web/lib/scan/supabase-store.ts:197",
+     "homefarm.D/web/lib/scan/supabase-store.ts:213"
     ]
    },
    {
@@ -4152,6 +4756,7 @@
      "homefarm.D/supabase/migrations/20261207104941_crop_group_shape.sql:32",
      "homefarm.D/supabase/migrations/20261207104941_crop_group_shape.sql:34",
      "homefarm.D/supabase/migrations/20261207104941_crop_group_shape.sql:91",
+     "homefarm.D/supabase/migrations/20261209130050_workbench_kind_and_place_flow.sql:50",
      "homefarm.D/web/lib/records/supabase-records.ts:337"
     ]
    },
@@ -4185,8 +4790,8 @@
      "homefarm.D/web/lib/records/supabase-records.ts:356",
      "homefarm.D/web/lib/records/supabase-records.ts:387",
      "homefarm.D/web/lib/records/supabase-records.ts:445",
-     "homefarm.D/web/lib/scan/supabase-store.ts:207",
-     "homefarm.D/web/lib/scan/supabase-store.ts:226"
+     "homefarm.D/web/lib/scan/supabase-store.ts:233",
+     "homefarm.D/web/lib/scan/supabase-store.ts:252"
     ]
    },
    {

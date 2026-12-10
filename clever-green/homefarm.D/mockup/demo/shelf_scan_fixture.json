@@ -6,7 +6,7 @@
     "_comment": "D-side addition: the greenhouses and plants that exist before the first scan. Not part of C's answer.",
     "greenhouses": [
       { "id": "gh-a", "name": "예시 온실 A", "rows": 3, "slots": 5, "width_cm": 70, "depth_cm": 40, "light": "인공광" },
-      { "id": "gh-c", "name": "예시 온실 C (비어 있음)", "rows": 3, "slots": 5, "width_cm": 40, "depth_cm": 25, "light": "둘 다" }
+      { "id": "gh-c", "name": "예시 온실 C", "rows": 3, "slots": 5, "width_cm": 40, "depth_cm": 25, "light": "둘 다" }
     ],
     "plants": [
       { "plant_id": "p1", "greenhouse_id": "gh-a", "name": "알로카시아 1", "crop": "alocasia", "cultivar_name": null, "row": 3, "slot": 1,

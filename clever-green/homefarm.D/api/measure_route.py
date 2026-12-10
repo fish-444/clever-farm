@@ -7,8 +7,9 @@ Nothing here reads the old alocasia-farm app, its database, its photo folder or 
 
 Weights: canopy_detector_v14 + leaf_box_detector_v14 from homefarm.C models/registry.json, each checked against
 its sha256 when loaded (the same check as D68; the registry is the source so the values match the C route).
-Leaf stages: LEAF_STAGE_PROVIDER = roboflow (default) | off. A missing key, a network failure or `off` never
-stops the measurement: the values come back with stage_status no_key | network_error | off.
+Leaf stages: LEAF_STAGE_PROVIDER = local (default, our leaf-stage classifier, no key) | roboflow | off. Missing
+weights, a missing key, a network failure or `off` never stops the measurement: the values come back with
+stage_status model_missing | no_key | network_error | off.
 """
 
 from __future__ import annotations

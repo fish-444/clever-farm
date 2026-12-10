@@ -4,9 +4,10 @@
 // Screens never import either class; they call getRepository().
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 import { BackendRepository } from "./backend-repository";
-import type { Greenhouse, OwnerAction, Plant, ScanRecord, ShelfScanFixture } from "./contract";
+import type { Greenhouse, OwnerAction, PlaceKind, Plant, ScanRecord, ShelfScanFixture } from "./contract";
 import { FixtureRepository } from "./fixture-repository";
 import type { ItemAction, MissingAction, PlantPatch } from "./logic";
+import type { GreenhousePatch } from "./place";
 import { hasSessionCookie } from "./session-cookie";
 import { SupabaseStore } from "./supabase-store";
 
@@ -16,6 +17,7 @@ export interface NewGreenhouse {
   light: string;
   rows: number;
   slots: number;
+  kind?: PlaceKind;
 }
 
 export interface ShelfScanRepository {
@@ -25,13 +27,16 @@ export interface ShelfScanRepository {
   getGreenhouse(id: string): Promise<Greenhouse | null>;
   /** Returns the new greenhouse id. */
   createGreenhouse(input: NewGreenhouse): Promise<string>;
+  /** Rename, change kind or archive a place. Throws PlaceError with the line to show when refused. */
+  updateGreenhouse(id: string, patch: GreenhousePatch): Promise<void>;
   /** Active and archived plants of one greenhouse. */
   listPlants(greenhouseId: string): Promise<{ active: Plant[]; archived: Plant[] }>;
   /** Newest first. */
   listScans(greenhouseId: string): Promise<ScanRecord[]>;
   getScan(scanId: string): Promise<ScanRecord | null>;
-  /** Sends the photo for analysis and registers the auto items. Returns the new scan id. */
-  startScan(greenhouseId: string, photo: Blob | null): Promise<string>;
+  /** Sends the photo for analysis and registers the auto items. Returns the new scan id.
+   *  `expectedPots`: the owner's typed "pots in this photo" (D99), null = not given. */
+  startScan(greenhouseId: string, photo: Blob | null, expectedPots?: number | null): Promise<string>;
   applyOwnerAction(scanId: string, itemId: string, action: ItemAction): Promise<void>;
   resolveMissing(scanId: string, plantId: string, action: MissingAction): Promise<void>;
   canUndo(scanId: string): Promise<boolean>;
@@ -39,6 +44,8 @@ export interface ShelfScanRepository {
   archivePlant(plantId: string, reason: string): Promise<void>;
   restorePlant(plantId: string): Promise<void>;
   updatePlace(plantId: string, row: number, slot: number): Promise<void>;
+  /** D107: move active plants to another place. Returns the places they came from (for 되돌리기). */
+  movePlants(plantIds: string[], toGreenhouseId: string): Promise<{ from: string[] }>;
   updatePlant(plantId: string, patch: PlantPatch): Promise<void>;
   listActions(): Promise<OwnerAction[]>;
   /** Called after every change; returns an unsubscribe function. */

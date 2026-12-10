@@ -22,12 +22,12 @@ export interface PlantMeasure {
     colour_box_of: number | null;
     colour_box_via: string | null;
   };
-  /** Why leaf stages are missing (R1 WP3): ok, or no_key / network_error / off. The values above come back anyway. */
+  /** Why leaf stages are missing (R1 WP3): ok, or no_key / network_error / off / model_missing. The values above come back anyway. */
   stage_status?: StageStatus;
   limits: string[];
 }
 
-export type StageStatus = "ok" | "no_key" | "network_error" | "off";
+export type StageStatus = "ok" | "no_key" | "network_error" | "off" | "model_missing";
 
 export interface MeasurePhoto {
   id: string;
@@ -93,6 +93,7 @@ const STAGE_NOTICE: Record<Exclude<StageStatus, "ok">, string> = {
   off: "잎 단계는 꺼 둠",
   no_key: "잎 단계는 연결 안 됨",
   network_error: "잎 단계는 연결 안 됨",
+  model_missing: "잎 단계는 연결 안 됨",
 };
 
 export function measureView(

@@ -1,12 +1,13 @@
 // ShelfScanRepository on a real backend (decision D64). The rules are the same pure functions the fixture uses
 // (logic.ts); this class only loads the state, runs a rule, and saves what changed in ONE call (ShelfStore.save
 // -> Postgres function save_shelf_state), so a change is never half-written.
-import type { Greenhouse, OwnerAction, Plant, Scan, ScanRecord } from "./contract";
+import type { Greenhouse, OwnerAction, Plant, Scan, ScanRecord, ShapesAnswer } from "./contract";
 import { legacyCropId } from "./crops";
 import {
   applyScan,
   archivePlant,
   canUndo,
+  withShapes,
   ownerAction,
   resolveMissing,
   restorePlant,
@@ -18,6 +19,7 @@ import {
   type MissingAction,
   type PlantPatch,
 } from "./logic";
+import { checkMove, checkPlace, type GreenhousePatch } from "./place";
 import type { NewGreenhouse, ShelfScanRepository } from "./repository";
 
 /** The workbench changed since it was read (another tab or device saved first). */
@@ -50,8 +52,10 @@ export interface AnalyzeRequest {
   plants: { plant_id: string; row: number | null; slot: number | null; crop: string | null }[];
   /** Number of earlier scans of this shelf that were not undone. Only the test stub uses it. */
   scan_index: number;
-  /** The greenhouse's rows x slots (D-side addition, D68): the real engine places each plant in this grid. */
-  grid: { rows: number; slots: number };
+  /** Old flow (D68) only: rows x slots. The places flow (D106) sends none: no slots, no matching. */
+  grid?: { rows: number; slots: number };
+  /** The owner's typed "pots in this photo" (D99), 1–99; null = not given. Flag only: the boxes do not change. */
+  expected_pots: number | null;
 }
 
 /** Storage and network behind the repository. SupabaseStore is the real one; tests use an in-memory one. */
@@ -59,9 +63,14 @@ export interface ShelfStore {
   load(): Promise<LoadedState>;
   save(change: ShelfChange): Promise<void>;
   createGreenhouse(input: NewGreenhouse): Promise<string>;
+  updateGreenhouse(id: string, patch: GreenhousePatch): Promise<void>;
+  /** move_plants(): returns the places the plants came from. */
+  movePlants(plantIds: string[], to: string): Promise<string[]>;
   uploadScanPhoto(greenhouseId: string, photo: Blob): Promise<{ photoId: string; path: string }>;
   markPhoto(photoId: string, status: "done" | "failed", scanId: string | null): Promise<void>;
   analyze(request: AnalyzeRequest): Promise<Scan>;
+  /** POST /v1/scan/{scan_id}/shapes (D110): shape top-3 for the boxes. */
+  shapes(scanId: string, photoPath: string, items: { item_id: string; box: number[] }[]): Promise<ShapesAnswer>;
   listActions(): Promise<OwnerAction[]>;
   /** A URL the browser can show for a stored photo path. */
   photoUrl(path: string): Promise<string>;
@@ -73,13 +82,6 @@ const LOAD_REUSE_MS = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** True for a path inside the photos bucket ("<user uuid>/..."), false for a fixture photo name. */
-/** rows x slots of a greenhouse, sent to the analysis server so it can place each plant (D68). */
-export function gridOf(greenhouses: Greenhouse[], id: string): { rows: number; slots: number } {
-  const g = greenhouses.find((x) => x.id === id);
-  if (!g) throw new Error(`unknown greenhouse ${id}`);
-  return { rows: g.rows, slots: g.slots };
-}
-
 export function isStoredPhoto(photo: string): boolean {
   return UUID.test(photo.split("/")[0] ?? "");
 }
@@ -229,10 +231,27 @@ export class BackendRepository implements ShelfScanRepository {
   }
 
   async createGreenhouse(input: NewGreenhouse) {
-    const id = await this.store.createGreenhouse(input);
+    checkPlace((await this.read()).state.greenhouses, null, { name: input.name });
+    const id = await this.store.createGreenhouse({ ...input, name: input.name.trim() });
     this.recent = null;
     this.notify();
     return id;
+  }
+
+  async updateGreenhouse(id: string, patch: GreenhousePatch) {
+    const { state } = await this.read();
+    checkPlace(state.greenhouses, id, patch, state.plants.filter((p) => p.greenhouse_id === id && p.status === "active").length);
+    await this.store.updateGreenhouse(id, patch.name === undefined ? patch : { ...patch, name: patch.name.trim() });
+    this.recent = null;
+    this.notify();
+  }
+
+  async movePlants(plantIds: string[], to: string) {
+    checkMove((await this.read()).state, plantIds, to);
+    const from = await this.store.movePlants(plantIds, to);
+    this.recent = null;
+    this.notify();
+    return { from };
   }
 
   async listPlants(greenhouseId: string) {
@@ -254,7 +273,7 @@ export class BackendRepository implements ShelfScanRepository {
    * 1. the photo is saved first (so a failed analysis can be retried without losing it),
    * 2. the analysis server answers, 3. the answer is applied with the same rules as the demo and saved.
    */
-  async startScan(greenhouseId: string, photo: Blob | null) {
+  async startScan(greenhouseId: string, photo: Blob | null, expectedPots: number | null = null) {
     let saved: { photoId: string; path: string } | null = null;
     if (photo) {
       saved = this.uploaded.get(photo) ?? (await this.store.uploadScanPhoto(greenhouseId, photo));
@@ -268,7 +287,7 @@ export class BackendRepository implements ShelfScanRepository {
         .filter((p) => p.greenhouse_id === greenhouseId && p.status === "active")
         .map((p) => ({ plant_id: p.plant_id, row: p.row, slot: p.slot, crop: legacyCropId(p.crop) })), // the analysis server takes the old crop ids
       scan_index: state.scans.filter((r) => r.greenhouse_id === greenhouseId && !r.undone_at).length,
-      grid: gridOf(state.greenhouses, greenhouseId),
+      expected_pots: expectedPots,
     };
 
     let answer: Scan;
@@ -277,6 +296,16 @@ export class BackendRepository implements ShelfScanRepository {
     } catch (e) {
       if (saved) await this.store.markPhoto(saved.photoId, "failed", null).catch(() => undefined);
       throw e;
+    }
+
+    // D110: shape step after the finder (the typed count is a flag only, D99, so the boxes are final here).
+    // A failed call never stops the registration: the items just carry no suggestion.
+    const boxes = answer.items.flatMap((it) => (it.canopy_box ? [{ item_id: it.item_id, box: it.canopy_box }] : []));
+    if (saved && boxes.length > 0) {
+      const shapes = await this.store
+        .shapes(answer.scan_id, saved.path, boxes)
+        .catch((): ShapesAnswer => ({ shape_model: null, shape_status: "unreachable", items: [] }));
+      answer = withShapes(answer, shapes);
     }
 
     const next = await this.mutate((s, now) => applyScan(s, greenhouseId, { ...answer, taken_at: now }, now).state);

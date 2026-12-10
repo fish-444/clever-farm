@@ -1,5 +1,7 @@
 # 식물장 스캔 — 실제 백엔드 연결 제안 (2026-12-04)
 
+> **2026-12-09, D106–D109:** `grid`·칸(줄×칸) 나누기·칸으로 같은 식물 짝짓기는 더 이상 쓰지 않음(deprecated). 웹은 `grid` 를 보내지 않고, 서버는 `grid` 가 없으면 모든 상자를 새 식물로 냄. `place_row`·`place_slot`·`grid_rows`·`grid_slots` 열은 남김(읽기만). 3D 는 등록 순서 자동 배치(D108). 아래 칸 관련 내용은 옛 기록.
+
 지시서: `prompts/CLI_PROMPT_CLEVER_GREEN_WEB_SHELF_SCAN_BACKEND_INTEGRATION_2026-12-04.md` 의 **1단계 (제안만)**.
 **아무것도 만들지 않았고 마이그레이션도 쓰지 않았습니다.** 소유자 답 (§6) 을 받은 뒤 2단계로 갑니다.
 

@@ -16,6 +16,7 @@ import { chooseCrop } from "./crops";
 import { FixtureRepository } from "./fixture-repository";
 import { fitInside } from "./prepare-photo";
 import type { NewGreenhouse } from "./repository";
+import { RESCAN_REASON, scanInto } from "./logic";
 import { hasSessionCookie } from "./session-cookie";
 
 const fixture = fixtureJson as unknown as ShelfScanFixture;
@@ -88,6 +89,20 @@ class MemoryStore implements ShelfStore {
     return id;
   }
 
+  async updateGreenhouse(id: string, patch: { name?: string; kind?: "shelf" | "window"; archived?: true }) {
+    const g = this.greenhouses.find((x) => x.id === id)!;
+    Object.assign(g, { name: patch.name ?? g.name, ...(patch.kind && { kind: patch.kind }), ...(patch.archived && { archived_at: "2026-12-09T00:00:00Z" }) });
+  }
+
+  async movePlants(plantIds: string[], to: string) {
+    const from = new Set<string>();
+    for (const p of this.plants.filter((x) => plantIds.includes(x.plant_id) && x.greenhouse_id !== to)) {
+      from.add(p.greenhouse_id);
+      Object.assign(p, { greenhouse_id: to, row: null, slot: null, placed_at: "2026-12-09T00:00:00Z" });
+    }
+    return [...from];
+  }
+
   async uploadScanPhoto(greenhouseId: string) {
     this.uploads++;
     const photoId = `photo-${this.uploads}`;
@@ -117,6 +132,23 @@ class MemoryStore implements ShelfStore {
     return { ...fx, photo: request.photo_path ?? fx.photo };
   }
 
+  shapeCalls: { scanId: string; photoPath: string; items: { item_id: string; box: number[] }[] }[] = [];
+  failShapes = false;
+
+  async shapes(scanId: string, photoPath: string, items: { item_id: string; box: number[] }[]) {
+    this.shapeCalls.push({ scanId, photoPath, items });
+    if (this.failShapes) throw new Error("network");
+    return {
+      shape_model: "shape_probe_v2",
+      shape_status: "ok" as const,
+      items: items.map((it, i) => ({
+        item_id: it.item_id,
+        shape_top3: [{ shape: "broad_leaf", score: i === 0 ? 0.9 : 0.4 }, { shape: "fern", score: 0.05 }, { shape: "vine", score: 0.03 }],
+        shape_auto: i === 0 ? "broad_leaf" : null,
+      })),
+    };
+  }
+
   async listActions() {
     return this.actions;
   }
@@ -143,9 +175,9 @@ describe("BackendRepository: a scan against the store", () => {
     expect(scanId).toMatch(UUID);
     expect(store.uploads).toBe(1);
     expect(store.analyzeRequests[0]).toMatchObject({ shelf_id: GH, plants: [], scan_index: 0 });
-    const gh = (await repo.listGreenhouses()).find((g) => g.id === GH)!;
-    expect(store.analyzeRequests[0].grid).toEqual({ rows: gh.rows, slots: gh.slots });
+    expect(store.analyzeRequests[0].grid).toBeUndefined(); // D106: no slots, no matching
     expect(store.analyzeRequests[0].photo_path).toContain(`/${GH}/`);
+    expect(store.analyzeRequests[0].expected_pots).toBeNull(); // empty field = request as before (D99)
     expect(store.saves).toHaveLength(1);
     expect(store.saves[0].scans).toHaveLength(1);
     expect(store.versions[GH]).toBe(1);
@@ -267,6 +299,10 @@ describe("BackendRepository: owner actions, undo, archive", () => {
   it("'옮겼어요' to another greenhouse checks and bumps both greenhouses", async () => {
     const { store, repo } = setup();
     await repo.startScan(GH, null);
+    for (const st of store.scans[0].items) {
+      const p = store.plants.find((x) => x.plant_id === st.plant_id && st.created_plant);
+      if (p) Object.assign(p, { row: st.row, slot: st.slot }); // old data with slots (before D106)
+    }
     const second = await repo.startScan(GH, null);
     const missing = store.scans.at(-1)!.missing[0];
     expect(missing).toBeDefined();
@@ -358,5 +394,69 @@ describe("photos and helpers", () => {
     expect(hasSessionCookie("sb-abcd1234-auth-token-code-verifier=x", url)).toBe(false);
     expect(hasSessionCookie("", url)).toBe(false);
     expect(hasSessionCookie("sb-abcd1234-auth-token=1", "")).toBe(false);
+  });
+
+  it("sends the typed pots in this photo and stores the echoed answer (D99)", async () => {
+    const { store, repo } = setup();
+    await repo.startScan(GH, null, 4);
+    expect(store.analyzeRequests[0].expected_pots).toBe(4);
+  });
+
+  it("re-registering a place archives the plants that were there, after the new scan is saved (D117)", async () => {
+    const { repo } = setup();
+    await scanInto(repo, GH, null, null);
+    const before = (await repo.listPlants(GH)).active.map((p) => p.plant_id);
+    expect(before.length).toBeGreaterThan(0);
+    await scanInto(repo, GH, null, null); // "새 식물만 찍었어요": nothing archived, plants add up
+    const added = await repo.listPlants(GH);
+    expect(added.active.length).toBe(before.length * 2);
+    await scanInto(repo, GH, null, null, added.active.map((p) => p.plant_id)); // "전부 다시 등록할게요"
+    const after = await repo.listPlants(GH);
+    const old = new Set(added.active.map((p) => p.plant_id));
+    expect(after.active.length).toBeGreaterThan(0);
+    expect(after.active.some((p) => old.has(p.plant_id))).toBe(false);
+    expect(after.archived.map((p) => p.archived_reason)).toEqual(Array(before.length * 2).fill(RESCAN_REASON));
+    const failing = { startScan: async () => { throw new Error("no"); }, archivePlant: async () => { throw new Error("must not run"); } };
+    await expect(scanInto(failing, GH, null, null, ["x"])).rejects.toThrow("no"); // failed scan changes nothing
+  });
+});
+
+describe("BackendRepository: moving plants (D107)", () => {
+  it("moves an active plant and refuses an archived one before calling the store", async () => {
+    const store = new MemoryStore();
+    store.plants = [
+      { plant_id: "p1", greenhouse_id: GH, name: "a", crop: null, plant_status: null, cultivar_name: null, row: 1, slot: 1, status: "active", archived_at: null, archived_reason: null, registered_by: "owner", created_by_scan: null },
+      { plant_id: "p2", greenhouse_id: GH, name: "b", crop: null, plant_status: null, cultivar_name: null, row: 1, slot: 2, status: "archived", archived_at: "2026-12-01T00:00:00Z", archived_reason: "없어짐", registered_by: "owner", created_by_scan: null },
+    ] as Plant[];
+    const repo = new BackendRepository(store);
+    expect(await repo.movePlants(["p1"], GH2)).toEqual({ from: [GH] });
+    expect(store.plants[0]).toMatchObject({ greenhouse_id: GH2, row: null, slot: null });
+    await expect(repo.movePlants(["p2"], GH2)).rejects.toThrow("보관한 식물은 옮길 수 없어요");
+  });
+});
+
+describe("BackendRepository: shape step (D110)", () => {
+  it("asks shapes for the scan's boxes after the finder and keeps them as suggestions only", async () => {
+    const store = new MemoryStore();
+    const repo = new BackendRepository(store);
+    const scanId = await repo.startScan(GH, new Blob(["x"]));
+    expect(store.shapeCalls).toHaveLength(1);
+    expect(store.shapeCalls[0].photoPath).toContain(`/${GH}/`);
+    const rec = (await repo.getScan(scanId))!;
+    expect(store.shapeCalls[0].items).toHaveLength(rec.scan.items.filter((it) => it.canopy_box).length);
+    const first = rec.scan.items.find((it) => it.item_id === store.shapeCalls[0].items[0].item_id)!;
+    expect(first).toMatchObject({ shape_auto: "broad_leaf" });
+    expect(rec.scan.shape_status).toBe("ok");
+    expect(rec.scan.items.filter((it) => it.shape_top3 && it.shape_auto == null).length).toBeGreaterThan(0);
+  });
+
+  it("a failed shape call does not stop the registration", async () => {
+    const store = new MemoryStore();
+    store.failShapes = true;
+    const repo = new BackendRepository(store);
+    const rec = (await repo.getScan(await repo.startScan(GH, new Blob(["x"]))))!;
+    expect(rec.scan.shape_status).toBe("unreachable");
+    expect(rec.scan.items.every((it) => it.shape_auto == null)).toBe(true);
+    expect(store.saves).toHaveLength(1);
   });
 });

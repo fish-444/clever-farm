@@ -3,7 +3,10 @@ import type { ShelfScanFixture } from "./contract";
 import {
   applyScan,
   archivePlant,
+  withShapes,
+  movePlantsTo,
   canUndo,
+  countFields,
   initialState,
   ownerAction,
   resolveMissing,
@@ -16,6 +19,7 @@ import {
   type MissingAction,
   type PlantPatch,
 } from "./logic";
+import { checkPlace, type GreenhousePatch } from "./place";
 import type { NewGreenhouse, ShelfScanRepository } from "./repository";
 
 const KEY = "clever-green-demo-v2"; // v2: crop is a choice object (D83)
@@ -75,10 +79,23 @@ export class FixtureRepository implements ShelfScanRepository {
 
   async createGreenhouse(input: NewGreenhouse) {
     const s = structuredClone(await this.ready());
+    checkPlace(s.greenhouses, null, { name: input.name });
     const id = `gh-${s.greenhouses.length + 1}-${this.clock().getTime()}`;
-    s.greenhouses.push({ id, name: input.name, rows: input.rows, slots: input.slots, width_cm: null, depth_cm: null, light: input.light });
+    s.greenhouses.push({ id, name: input.name.trim(), rows: input.rows, slots: input.slots, width_cm: null, depth_cm: null, light: input.light, kind: input.kind ?? "shelf", archived_at: null });
     this.commit(s);
     return id;
+  }
+
+  async updateGreenhouse(id: string, patch: GreenhousePatch) {
+    const s = structuredClone(await this.ready());
+    const g = s.greenhouses.find((x) => x.id === id);
+    if (!g) throw new Error(`unknown greenhouse ${id}`);
+    checkPlace(s.greenhouses, id, patch, s.plants.filter((p) => p.greenhouse_id === id && p.status === "active").length);
+    if (patch.name !== undefined) g.name = patch.name.trim();
+    if (patch.kind) g.kind = patch.kind;
+    if (patch.archived) g.archived_at = this.now();
+    if (patch.photos_per_scan) g.photos_per_scan = patch.photos_per_scan;
+    this.commit(s);
   }
 
   async listPlants(greenhouseId: string) {
@@ -95,12 +112,26 @@ export class FixtureRepository implements ShelfScanRepository {
   }
 
   /** The photo is ignored: the n-th scan of a greenhouse gets the n-th fixture scan (the last one repeats). */
-  async startScan(greenhouseId: string, _photo: Blob | null) {
+  async startScan(greenhouseId: string, _photo: Blob | null, expectedPots: number | null = null) {
     void _photo;
     const s = await this.ready();
     const done = s.scans.filter((r) => r.greenhouse_id === greenhouseId && !r.undone_at).length;
     const fx = this.fixture.scans[Math.min(done, this.fixture.scans.length - 1)];
-    const r = applyScan(s, greenhouseId, { ...fx, taken_at: this.now() }, this.now());
+    // Demo only: made-up shape suggestions so the picker can be seen (every third box has no automatic shape).
+    const demo = withShapes(fx, {
+      shape_model: "demo (not a model)",
+      shape_status: "ok",
+      items: fx.items.map((it, i) => ({
+        item_id: it.item_id,
+        shape_top3: [
+          { shape: "broad_leaf", score: i % 3 === 2 ? 0.41 : 0.88 },
+          { shape: "fern", score: i % 3 === 2 ? 0.33 : 0.07 },
+          { shape: "vine", score: i % 3 === 2 ? 0.14 : 0.03 },
+        ],
+        shape_auto: i % 3 === 2 ? null : "broad_leaf",
+      })),
+    });
+    const r = applyScan(s, greenhouseId, { ...demo, taken_at: this.now(), ...countFields(expectedPots, fx.items) }, this.now());
     this.commit(r.state);
     return r.scanId;
   }
@@ -122,6 +153,12 @@ export class FixtureRepository implements ShelfScanRepository {
     const latest = s.scans.filter((r) => r.greenhouse_id === greenhouseId).at(-1);
     if (!latest) throw new Error("no scan");
     this.commit(undoScan(s, latest.scan_id, this.now()));
+  }
+
+  async movePlants(plantIds: string[], to: string) {
+    const { state, from } = movePlantsTo(await this.ready(), plantIds, to, this.now());
+    this.commit(state);
+    return { from };
   }
 
   async archivePlant(plantId: string, reason: string) {

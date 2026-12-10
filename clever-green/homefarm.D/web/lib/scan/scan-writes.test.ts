@@ -79,7 +79,11 @@ describe("shelf scan writes registration only (R1 WP2)", () => {
   it("a scan and a re-scan write no observations row and no measured value into a plant", async () => {
     const { client, writes, db } = fakeSupabase();
     let calls = 0;
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(answer(calls++)), { status: 200 })));
+    const shapes = { shape_model: "shape_probe_v2", shape_status: "ok", items: [] }; // shape step (D110): its own call, writes nothing
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => new Response(JSON.stringify(String(url).endsWith("/shapes") ? shapes : answer(calls++)), { status: 200 })),
+    );
     vi.stubGlobal("crypto", { ...globalThis.crypto, randomUUID: () => `bbbbbbbb-0000-4000-8000-${String(writes.length).padStart(12, "0")}` });
     const store = new SupabaseStore(client as never, "http://d");
     const repo = new BackendRepository(store, () => new Date("2026-12-08T03:00:00.000Z"));

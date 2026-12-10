@@ -154,3 +154,16 @@ describe("plant edits with crop choices", () => {
     expect(initialState(fixture).plants.every((p) => p.crop?.group === "foliage" && p.plant_status === null)).toBe(true);
   });
 });
+
+describe("shape suggestions (D110)", () => {
+  it("a suggested shape brings its own group; [기타] and unknown names give unknown_cone", async () => {
+    const { shapeChoice } = await import("./crops");
+    expect(shapeChoice("fern")).toMatchObject({ group: "foliage", shape: "fern", name: null });
+    expect(shapeChoice("unknown_cone")).toMatchObject({ group: "other", shape: "unknown_cone" });
+    expect(shapeChoice("not_a_shape")).toMatchObject({ group: "other", shape: "unknown_cone" });
+  });
+  it("every shape of the map resolves to itself", async () => {
+    const { shapeChoice, SHAPES } = await import("./crops");
+    for (const s of SHAPES) expect(shapeChoice(s.shape_key).shape).toBe(s.shape_key);
+  });
+});

@@ -173,6 +173,7 @@ describe("per-plant measurement after a plant photo (D79)", () => {
     expect(measureView({ ...RESULT.measured, stage_status: "off" })).toMatchObject({ found: true, text: "포기 31.5cm · 잎 3장", stage: "잎 단계는 꺼 둠" });
     expect(measureView({ ...RESULT.measured, stage_status: "no_key" }).stage).toBe("잎 단계는 연결 안 됨");
     expect(measureView({ ...RESULT.measured, stage_status: "network_error" }).stage).toBe("잎 단계는 연결 안 됨");
+    expect(measureView({ ...RESULT.measured, stage_status: "model_missing" }).stage).toBe("잎 단계는 연결 안 됨");
     expect(measureView({ ...RESULT.measured, stage_status: "ok" }).stage).toBeNull();
     expect(measureView(RESULT.measured).stage).toBeNull(); // records saved before R1 have no stage_status
   });

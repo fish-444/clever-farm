@@ -131,3 +131,9 @@ export function usesAlocasiaProfile(c: CropChoice | null): boolean {
 
 /** How long "이번 스캔 되돌리기" stays (D61, value is a proposal): until the next scan or this many hours. */
 export const UNDO_WINDOW_HOURS = 24;
+
+/** D110: a suggested shape as a choice. The shape decides the group; a name the map does not know = unknown_cone (C52). */
+export function shapeChoice(shape: string): CropChoice {
+  const info = SHAPES.find((x) => x.shape_key === shape) ?? SHAPES.find((x) => x.shape_key === UNKNOWN_SHAPE)!;
+  return chooseCrop(info.crop_group, null, info.shape_key);
+}

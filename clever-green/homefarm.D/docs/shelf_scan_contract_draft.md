@@ -1,5 +1,7 @@
 # Shelf scan contract — draft (초안, C S0 전)
 
+> **2026-12-09, D106–D109 (deprecated):** `grid`, `row`/`slot` placement, `slot_reason`, and slot-based `same_plant`/`missing_now` are no longer used. The web sends no `grid`; without it the server returns every box as `new_plant`, `missing_now = []`. The 3D layout is by registration order (D108). The slot text below is history.
+
 - Date: 2026-12-04. Status: **draft, before homefarm C's S0 report.** C fixes the final field names; D follows.
 - Source: `prompts/CLI_PROMPT_HOMEFARM_D_SHELF_SCAN_AUTO_REGISTER_SCREENS_FROM_C_CONTRACT_2026-12-04.md` §1–§2,
   with the owner decisions of `prompts/CLI_PROMPT_CLEVER_GREEN_WEB_SHELF_SCAN_AUTO_REGISTER_NEXTJS_BUILD_2026-12-04.md` §1 (D56–D63).
@@ -105,5 +107,12 @@ First match wins: crop is `other` → "종류 확인 필요"; `pot_without_canop
     grid, or there are fewer items than placed plants, it answers `false`: every item is `needs_check`, none is
     `same_plant` (`ambiguous` with the plants at and around its place, nearest first), `missing_now` is empty and
     `confidence_parts.slot` is 0. The screen shows one line above the list. The real fix is shelf calibration (D62, later).
+15. **`expected_pots` in the request** (D99, optional integer 1–99 or null): the owner's typed "pots in this photo"
+    (total only). Anything else is refused with 422. The answer echoes it with **`found_count`** (= number of `items`)
+    and **`count_status`**: `match`, `fewer`, `more`, or `not_given` (field empty). **The items do not change** (U1, flag only);
+    an empty field gives the same answer as before plus `expected_pots: null`, `found_count`, `count_status: "not_given"`.
+    The three fields are stored inside `scans.result` with the rest of the answer (no new column). The result screen shows
+    one line for `fewer` / `more`. Trimming or filling boxes from the count (U2 / U3) waits for the owner
+    (`docs/92_scan_pot_count_eval.md`). Both the real engine and the stub answer it.
 14. **Open (owner, plan §11-0):** how `row` / `slot` relates to the old app's fixed 60 × 40 cm shelf with 50 places
     A1–E10 (N1), and plants outside the assigned places (N5 — in these screens it is always "ask, never delete").

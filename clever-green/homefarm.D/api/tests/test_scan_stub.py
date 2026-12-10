@@ -119,3 +119,31 @@ def test_cors_allows_the_frontend_origin_for_post():
     r = client().options("/v1/scan", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST",
                                               "Access-Control-Request-Headers": "authorization,content-type"})
     assert r.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
+# ---- expected_pots (D99, U1: flag only)
+
+
+def test_count_fields_four_statuses():
+    from api.scan_stub import count_fields
+
+    items = [{}, {}, {}]
+    assert count_fields(None, items) == {"expected_pots": None, "found_count": 3, "count_status": "not_given"}
+    assert count_fields(3, items)["count_status"] == "match"
+    assert count_fields(4, items)["count_status"] == "fewer"
+    assert count_fields(2, items)["count_status"] == "more"
+
+
+def test_expected_pots_is_echoed_and_boxes_do_not_change():
+    plain = client().post("/v1/scan", headers=GOOD, json={"shelf_id": "s", "scan_index": 0}).json()
+    typed = client().post("/v1/scan", headers=GOOD, json={"shelf_id": "s", "scan_index": 0, "expected_pots": 99}).json()
+    assert plain["count_status"] == "not_given" and plain["expected_pots"] is None
+    assert typed["expected_pots"] == 99 and typed["count_status"] == "fewer"
+    assert typed["found_count"] == plain["found_count"] == len(FIXTURE["scans"][0]["items"])
+    assert typed["items"] == plain["items"]
+
+
+def test_expected_pots_must_be_an_integer_1_to_99():
+    for bad in (0, 100, -1, 2.5, "3", True):
+        r = client().post("/v1/scan", headers=GOOD, json={"shelf_id": "s", "expected_pots": bad})
+        assert r.status_code == 422, bad
