@@ -168,11 +168,16 @@ function bind(s: DemoState, rec: ScanRecord, st: ItemState, target: string, c: C
   if (c) log(s, c, target, "linked_item", null, st.item_id);
   st.plant_id = target;
   st.created_plant = false;
+  if (st.crop == null) st.crop = p.crop;
+  // D106: a scan with no slots (no grid sent) leaves the old plant's stored slot as it is
+  if (st.row == null || st.slot == null) {
+    st.moved_from = null;
+    return;
+  }
   st.moved_from = p.row !== st.row || p.slot !== st.slot ? { row: p.row, slot: p.slot } : null;
   if (c) log(s, c, target, "place", placeLabel(p.row, p.slot), placeLabel(st.row, st.slot));
   p.row = st.row;
   p.slot = st.slot;
-  if (st.crop == null) st.crop = p.crop;
 }
 
 function unbind(s: DemoState, c: Ctx, st: ItemState) {
@@ -191,7 +196,8 @@ function unbind(s: DemoState, c: Ctx, st: ItemState) {
   st.moved_from = null;
 }
 
-export function applyScan(s0: DemoState, greenhouseId: string, scan: Scan, now: string) {
+/** `hold` (re-scan, "새 식물만 더하기"): nothing registers by itself, every box waits as 확인 필요 so an old plant is not added twice. */
+export function applyScan(s0: DemoState, greenhouseId: string, scan: Scan, now: string, hold = false) {
   const s = structuredClone(s0);
   const n = s.scans.filter((r) => r.scan.scan_id === scan.scan_id).length;
   const rec: ScanRecord = {
@@ -219,7 +225,7 @@ export function applyScan(s0: DemoState, greenhouseId: string, scan: Scan, now: 
     const target = proposedTarget(s, rec, it);
     st.is_new = target === "new";
     if (it.match === "same_plant" && target !== "new" && st.crop == null) st.crop = plantOf(s, target)!.crop;
-    if (st.crop == null) st.mark = "needs_check"; // crop "other": always asked until the owner picks a crop
+    if (st.crop == null || hold) st.mark = "needs_check"; // crop "other": always asked until the owner picks a crop
     if (st.mark === "auto") bind(s, rec, st, target, null);
     rec.items.push(st);
   }
@@ -347,16 +353,20 @@ export function canUndo(s: DemoState, scanId: string, nowMs: number): boolean {
   return latest === rec && nowMs - Date.parse(rec.applied_at) < UNDO_WINDOW_HOURS * 3_600_000;
 }
 
-/** Puts this greenhouse's plants back exactly as before the scan. The action records stay. */
+/**
+ * Takes back what this scan did (D129): plants it made go, plants that were here go back to how they were.
+ * Plants moved in or out since (D107) stay as they are. The action records stay.
+ */
 export function undoScan(s0: DemoState, scanId: string, now: string): DemoState {
   if (!canUndo(s0, scanId, Date.parse(now))) throw new Error("undo not allowed");
   const s = structuredClone(s0);
   const rec = recordOf(s, scanId);
-  const ids = new Set([
-    ...rec.snapshot.map((p) => p.plant_id),
-    ...s.plants.filter((p) => p.greenhouse_id === rec.greenhouse_id).map((p) => p.plant_id),
-  ]);
-  s.plants = s.plants.filter((p) => !ids.has(p.plant_id)).concat(structuredClone(rec.snapshot));
+  const before = new Map(rec.snapshot.map((p) => [p.plant_id, p]));
+  const movedByScan = new Set(rec.missing.filter((m) => m.choice === "moved").map((m) => m.plant_id));
+  const ours = (p: Plant) => p.greenhouse_id === rec.greenhouse_id || movedByScan.has(p.plant_id);
+  s.plants = s.plants
+    .filter((p) => !(p.created_by_scan === rec.scan_id && p.greenhouse_id === rec.greenhouse_id))
+    .map((p) => (before.has(p.plant_id) && ours(p) ? structuredClone(before.get(p.plant_id)!) : p));
   rec.undone_at = now;
   log(s, { now, scan_id: rec.scan_id, item_id: null }, null, "scan", "applied", "undone");
   return s;
@@ -388,15 +398,6 @@ export function restorePlant(s0: DemoState, plantId: string, now: string): DemoS
     p.row = null;
     p.slot = null;
   }
-  return s;
-}
-
-export function setPlantPlace(s0: DemoState, plantId: string, row: number, slot: number, now: string): DemoState {
-  const s = structuredClone(s0);
-  const p = plantOf(s, plantId);
-  if (!p) throw new Error(`unknown plant ${plantId}`);
-  placePlant(s, { now, scan_id: null, item_id: null }, p, row, slot);
-  p.registered_by = "owner";
   return s;
 }
 
@@ -545,12 +546,17 @@ export const RESCAN_REASON = "다시 등록";
 /**
  * One photo into a place (D117). `replace` = the plants that were there before, when the owner chose
  * "전부 다시 등록": they are archived after the new scan is saved, so a failed scan changes nothing.
+ * `hold` = the owner chose "새 식물만 더하기": see applyScan.
+ * `kept` = old plants whose archive failed: still active next to the new ones, so the screen says so.
  */
 export async function scanInto(
-  repo: { startScan(g: string, photo: Blob | null, pots?: number | null): Promise<string>; archivePlant(id: string, reason: string): Promise<void> }, greenhouseId: string, photo: Blob | null, expectedPots: number | null, replace: string[] = [],
-): Promise<string> {
-  const scanId = await repo.startScan(greenhouseId, photo, expectedPots);
-  // shortcut: an archive that fails leaves that old plant in the list (visible, the owner can archive it); no retry here.
-  for (const id of replace) await repo.archivePlant(id, RESCAN_REASON).catch(() => {}); // one at a time: each save bumps the place version
-  return scanId;
+  repo: { startScan(g: string, photo: Blob | null, pots?: number | null, hold?: boolean, signal?: AbortSignal): Promise<string>; archivePlant(id: string, reason: string): Promise<void> }, greenhouseId: string, photo: Blob | null, expectedPots: number | null, replace: string[] = [], hold = false, signal?: AbortSignal,
+): Promise<{ scanId: string; kept: number }> {
+  const scanId = await repo.startScan(greenhouseId, photo, expectedPots, hold, signal);
+  let kept = 0;
+  for (const id of replace) {
+    // one at a time: each save bumps the place version
+    await repo.archivePlant(id, RESCAN_REASON).catch(() => kept++);
+  }
+  return { scanId, kept };
 }

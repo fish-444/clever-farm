@@ -11,7 +11,6 @@ import {
   ownerAction,
   resolveMissing,
   restorePlant,
-  setPlantPlace,
   undoScan,
   updatePlant,
   type DemoState,
@@ -112,8 +111,9 @@ export class FixtureRepository implements ShelfScanRepository {
   }
 
   /** The photo is ignored: the n-th scan of a greenhouse gets the n-th fixture scan (the last one repeats). */
-  async startScan(greenhouseId: string, _photo: Blob | null, expectedPots: number | null = null) {
+  async startScan(greenhouseId: string, _photo: Blob | null, expectedPots: number | null = null, hold = false, signal?: AbortSignal) {
     void _photo;
+    signal?.throwIfAborted();
     const s = await this.ready();
     const done = s.scans.filter((r) => r.greenhouse_id === greenhouseId && !r.undone_at).length;
     const fx = this.fixture.scans[Math.min(done, this.fixture.scans.length - 1)];
@@ -131,7 +131,7 @@ export class FixtureRepository implements ShelfScanRepository {
         shape_auto: i % 3 === 2 ? null : "broad_leaf",
       })),
     });
-    const r = applyScan(s, greenhouseId, { ...demo, taken_at: this.now(), ...countFields(expectedPots, fx.items) }, this.now());
+    const r = applyScan(s, greenhouseId, { ...demo, taken_at: this.now(), ...countFields(expectedPots, fx.items) }, this.now(), hold);
     this.commit(r.state);
     return r.scanId;
   }
@@ -148,11 +148,8 @@ export class FixtureRepository implements ShelfScanRepository {
     return canUndo(await this.ready(), scanId, this.clock().getTime());
   }
 
-  async undoLatestScan(greenhouseId: string) {
-    const s = await this.ready();
-    const latest = s.scans.filter((r) => r.greenhouse_id === greenhouseId).at(-1);
-    if (!latest) throw new Error("no scan");
-    this.commit(undoScan(s, latest.scan_id, this.now()));
+  async undoScan(scanId: string) {
+    this.commit(undoScan(await this.ready(), scanId, this.now()));
   }
 
   async movePlants(plantIds: string[], to: string) {
@@ -167,10 +164,6 @@ export class FixtureRepository implements ShelfScanRepository {
 
   async restorePlant(plantId: string) {
     this.commit(restorePlant(await this.ready(), plantId, this.now()));
-  }
-
-  async updatePlace(plantId: string, row: number, slot: number) {
-    this.commit(setPlantPlace(await this.ready(), plantId, row, slot, this.now()));
   }
 
   async updatePlant(plantId: string, patch: PlantPatch) {

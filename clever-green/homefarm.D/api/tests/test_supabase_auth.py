@@ -59,7 +59,9 @@ class FakeSupabase:
             return FakeResponse(500, {})
         if self.mode == "not_json":
             return FakeResponse(200, None)
-        if headers["Authorization"] == "Bearer good":
+        if self.mode == "list":
+            return FakeResponse(200, [USER])
+        if headers["Authorization"] == "Bearer h.good.s":
             return FakeResponse(200, {"id": USER, "aud": "authenticated"})
         return FakeResponse(401, {"msg": "invalid JWT"})
 
@@ -97,7 +99,7 @@ def test_no_token_is_401_and_supabase_is_not_asked():
 
 def test_good_token_returns_the_user_id_and_sends_the_right_request():
     fake = FakeSupabase()
-    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer good"})
+    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"})
     assert r.status_code == 200 and r.json() == {"user_id": USER}
     call = fake.calls[0]
     assert call["url"] == "https://example.supabase.co/auth/v1/user"
@@ -105,36 +107,50 @@ def test_good_token_returns_the_user_id_and_sends_the_right_request():
     assert call["timeout"] == SETTINGS.timeout_seconds
 
 
+def test_token_that_is_not_a_jwt_is_401_without_asking_supabase():
+    fake = FakeSupabase()
+    for junk in ("good", "a.b", "a.b.c.d", "h." + "x" * 9000 + ".s"):
+        r = build(fake).get("/v1/whoami", headers={"Authorization": f"Bearer {junk}"})
+        assert r.status_code == 401, junk
+    assert fake.calls == []
+
+
+def test_answer_that_is_not_an_object_is_401():
+    fake = FakeSupabase()
+    fake.mode = "list"
+    assert build(fake).get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"}).status_code == 401
+
+
 def test_rejected_token_is_401():
-    r = build(FakeSupabase()).get("/v1/whoami", headers={"Authorization": "Bearer forged"})
+    r = build(FakeSupabase()).get("/v1/whoami", headers={"Authorization": "Bearer h.forged.s"})
     assert r.status_code == 401 and r.json()["detail"] == MSG_LOGIN_REQUIRED
 
 
 def test_supabase_down_is_503_not_401():
     fake = FakeSupabase()
     fake.mode = "down"
-    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer good"})
+    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"})
     assert r.status_code == 503 and r.json()["detail"] == MSG_AUTH_UNREACHABLE
 
 
 def test_supabase_5xx_is_503():
     fake = FakeSupabase()
     fake.mode = "error"
-    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer good"})
+    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"})
     assert r.status_code == 503
 
 
 def test_answer_without_a_user_id_is_401():
     fake = FakeSupabase()
     fake.mode = "not_json"
-    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer good"})
+    r = build(fake).get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"})
     assert r.status_code == 401
 
 
 def test_missing_settings_is_503():
     fake = FakeSupabase()
     r = build(fake, AuthSettings(supabase_url="", publishable_key="")).get(
-        "/v1/whoami", headers={"Authorization": "Bearer good"}
+        "/v1/whoami", headers={"Authorization": "Bearer h.good.s"}
     )
     assert r.status_code == 503 and fake.calls == []
 
@@ -143,7 +159,7 @@ def test_accepted_token_is_cached_then_asked_again_after_expiry():
     fake = FakeSupabase()
     now = [1000.0]
     client = build(fake, clock=lambda: now[0])
-    headers = {"Authorization": "Bearer good"}
+    headers = {"Authorization": "Bearer h.good.s"}
     assert client.get("/v1/whoami", headers=headers).status_code == 200
     assert client.get("/v1/whoami", headers=headers).status_code == 200
     assert len(fake.calls) == 1
@@ -155,7 +171,7 @@ def test_accepted_token_is_cached_then_asked_again_after_expiry():
 def test_rejected_token_is_never_cached():
     fake = FakeSupabase()
     client = build(fake)
-    headers = {"Authorization": "Bearer forged"}
+    headers = {"Authorization": "Bearer h.forged.s"}
     client.get("/v1/whoami", headers=headers)
     client.get("/v1/whoami", headers=headers)
     assert len(fake.calls) == 2
@@ -164,7 +180,7 @@ def test_rejected_token_is_never_cached():
 def test_one_users_cache_entry_is_not_used_for_another_token():
     fake = FakeSupabase()
     client = build(fake)
-    assert client.get("/v1/whoami", headers={"Authorization": "Bearer good"}).status_code == 200
+    assert client.get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"}).status_code == 200
     assert client.get("/v1/whoami", headers={"Authorization": "Bearer good2"}).status_code == 401
 
 
@@ -172,10 +188,10 @@ def test_token_does_not_appear_in_logs(caplog):
     fake = FakeSupabase()
     with caplog.at_level(logging.DEBUG):
         client = build(fake)
-        client.get("/v1/whoami", headers={"Authorization": "Bearer good"})
+        client.get("/v1/whoami", headers={"Authorization": "Bearer h.good.s"})
         client.get("/v1/whoami", headers={"Authorization": "Bearer forged-secret-token"})
     assert "forged-secret-token" not in caplog.text
-    assert "Bearer good" not in caplog.text
+    assert "Bearer h.good.s" not in caplog.text
 
 
 def test_cors_allows_only_the_configured_origin():

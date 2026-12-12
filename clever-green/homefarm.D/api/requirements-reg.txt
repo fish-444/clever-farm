@@ -1,0 +1,15 @@
+# Packages the registration-release image imports (api/Dockerfile). Same pins as requirements-scan.txt
+# (tested venv: Python 3.13.3, 2026-12-05 / open_clip 2026-12-09), without the test-only packages.
+# CPU-only torch: pip install -r requirements-reg.txt --extra-index-url https://download.pytorch.org/whl/cpu
+fastapi==0.165.0
+starlette==1.10.0
+uvicorn==0.54.0
+pydantic==2.14.3
+requests==2.34.2
+pillow==13.0.0
+numpy==2.5.4
+torch==2.15.0
+torchvision==0.29.2
+ultralytics==8.4.216
+opencv-python==5.1.0.95
+open_clip_torch==4.2.2

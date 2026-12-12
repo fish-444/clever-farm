@@ -92,15 +92,17 @@ export function DevReset() {
 
 /** Links to the greenhouses (home screen and /greenhouses). */
 export function DemoGreenhouseLinks() {
-  const [list, setList] = useState<Greenhouse[] | null>(null);
+  const [list, setList] = useState<Greenhouse[] | null | "failed">(null);
   const mode = useRepositoryMode();
   useEffect(() => {
     const repo = getRepository();
-    const load = () => repo.listGreenhouses().then((all) => setList(all.filter((g) => !g.archived_at)), () => setList([]));
+    // a failed load is not "no places": that would invite making the same place again
+    const load = () => repo.listGreenhouses().then((all) => setList(all.filter((g) => !g.archived_at)), () => setList("failed"));
     load();
     return repo.subscribe(load);
   }, []);
   if (!list) return null;
+  if (list === "failed") return <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">장소를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
   return (
     <nav aria-label="장소" className="grid gap-2">
       {list.map((g) => (
@@ -122,7 +124,7 @@ function GreenhouseCard({ g }: { g: Greenhouse }) {
       .listPlants(g.id)
       .then(
         (r) => live && setPlants(r.active),
-        () => live && setPlants([]),
+        () => live && setPlants(null), // unknown count, not "비어 있음"
       );
     return () => {
       live = false;

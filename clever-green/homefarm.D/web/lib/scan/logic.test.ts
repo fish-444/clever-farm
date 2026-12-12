@@ -16,6 +16,7 @@ import {
   countNote,
   initialState,
   itemReason,
+  movePlantsTo,
   ownerAction,
   parsePots,
   resolveMissing,
@@ -52,6 +53,18 @@ describe("places flow (D106)", () => {
     const made = state.plants.filter((p) => p.created_by_scan);
     expect(made.length).toBeGreaterThan(0);
     expect(made.every((p) => p.greenhouse_id === GH && p.row === null && p.slot === null)).toBe(true);
+  });
+});
+
+describe("linking keeps an old plant's slot when the scan has none (D106)", () => {
+  it("does not write null over the stored slot", () => {
+    const s0 = initialState(fixture);
+    const noGrid = structuredClone(fixture.scans[0]);
+    for (const it of noGrid.items) Object.assign(it, { row: null, slot: null });
+    const { state, scanId } = applyScan(s0, GH, noGrid, T0);
+    const s = ownerAction(state, scanId, noGrid.items[0].item_id, { kind: "link", plantId: "p1" }, T1);
+    expect(plant(s, "p1")?.row).toBe(plant(s0, "p1")?.row);
+    expect(plant(s, "p1")?.slot).toBe(plant(s0, "p1")?.slot);
   });
 });
 
@@ -214,6 +227,23 @@ describe("undo", () => {
     expect(s.scans[0].undone_at).toBe(T1);
   });
 
+  it("leaves plants moved in or out after the scan alone (D129)", () => {
+    const before = initialState(fixture);
+    const { state, scanId } = applyScan(before, GH, fixture.scans[0], T0);
+    const made = state.plants.filter((p) => p.created_by_scan === scanId).map((p) => p.plant_id);
+    const visitor = { ...structuredClone(plant(state, "p1")!), plant_id: "v1", greenhouse_id: "gh-c", created_by_scan: null };
+    let s: DemoState = { ...state, plants: [...state.plants, visitor] };
+    s = movePlantsTo(s, ["v1"], GH, T1).state; // moved in after the scan
+    s = movePlantsTo(s, ["p2"], "gh-c", T1).state; // an old plant moved out
+    s = movePlantsTo(s, [made[0]], "gh-c", T1).state; // a plant the scan made, moved out
+    s = undoScan(s, scanId, T1);
+    expect(plant(s, "v1")?.greenhouse_id).toBe(GH);
+    expect(plant(s, "p2")?.greenhouse_id).toBe("gh-c");
+    expect(plant(s, made[0])?.greenhouse_id).toBe("gh-c");
+    expect(made.slice(1).some((id) => plant(s, id))).toBe(false);
+    expect(plant(s, "p1")).toEqual(plant(before, "p1"));
+  });
+
   it("is allowed only on the latest scan and only within the window", () => {
     const a = scan1();
     const b = applyScan(a.state, GH, fixture.scans[1], T1);
@@ -297,7 +327,7 @@ describe("FixtureRepository", () => {
     const first = await r.startScan(GH, null);
     const second = await r.startScan(GH, null);
     expect([first, second]).toEqual(["scan-001", "scan-002"]);
-    await r.undoLatestScan(GH);
+    await r.undoScan(second);
     expect(await r.startScan(GH, null)).toBe("scan-002-2");
     const again = new FixtureRepository(async () => fixture, storage);
     expect((await again.listScans(GH)).map((x) => x.scan_id)).toEqual(["scan-002-2", "scan-002", "scan-001"]);
@@ -342,7 +372,7 @@ describe("typed pots in this photo (D99, U1 flag only)", () => {
     const src = readFileSync(join(__dirname, "../../components/scan/scan-new.tsx"), "utf8");
     expect(src).toContain("사진 속 화분 수");
     expect(src).toMatch(/inputMode="numeric"/);
-    expect(src).toContain("scanInto(getRepository(), greenhouseId, photo, parsePots(pots), old)");
+    expect(src).toContain("await scanInto(getRepository(), greenhouseId, photo, parsePots(pots), old, rescan && again === \"add\", ctl.signal)");
     const result = readFileSync(join(__dirname, "../../components/scan/scan-result.tsx"), "utf8");
     expect(result).toContain("countNote(rec.scan)");
   });

@@ -15,7 +15,7 @@ const backup = (tables: Record<string, unknown[]>, photos: Record<string, string
   );
 
 /** rpc answers `answer` (or `error`); uploads to a path in `existing` fail as "already exists", to `broken` fail otherwise. */
-function fake(opts: { answer?: unknown; error?: { code: string }; existing?: string[]; broken?: string[] } = {}) {
+function fake(opts: { answer?: unknown; error?: { code: string; message?: string; details?: string }; existing?: string[]; broken?: string[] } = {}) {
   const calls: { rpc: unknown[]; uploads: { path: string; upsert: unknown }[] } = { rpc: [], uploads: [] };
   const client = {
     auth: { getUser: async () => ({ data: { user: { id: "me" } } }) },
@@ -50,6 +50,14 @@ describe("restore from a backup zip (D73)", () => {
     expect(calls.uploads.map((u) => u.path)).toEqual(["me/gh/a.jpg", "me/gh/b.jpg", "me/gh/c.jpg"]);
     expect(calls.uploads.every((u) => u.upsert === false)).toBe(true);
     expect(r).toEqual({ added: 3, skipped: 3, placeCleared: 1, photos: { added: 1, skipped: 1, failed: ["photos/gh/c.jpg"] } });
+  });
+
+  it("a place name I already use: stops and names it (D129)", async () => {
+    const { client, calls } = fake({ error: { code: "23505", message: "place_name_taken", details: "선반 A" } });
+    await expect(restoreFromZip(client, backup({ workbenches: [{ id: "x" }] }, { "photos/a.jpg": "A" }))).rejects.toThrow(
+      "같은 이름의 장소가 있어요: 선반 A. 이름을 바꾼 뒤 다시 복원해 주세요.",
+    );
+    expect(calls.uploads).toEqual([]);
   });
 
   it("another account's file: refused with a clear message and no photo is uploaded", async () => {

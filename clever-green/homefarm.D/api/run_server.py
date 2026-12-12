@@ -4,7 +4,7 @@
 
 It also answers POST /v1/measure (one plant photo -> per-plant values, R1 WP1) with the shared homefarm.C code
 (HOMEFARM_C_PATH, default ../homefarm.C). ``CG_RELEASE`` = full (default) | registration (no /v1/measure; shapes stay). ``SCAN_FINDER`` = plant_finder (default, D116) |
-v14, ``SCAN_LEAF_COUNT`` = on | off (default: on for full, off for registration, D120). ``CG_SCAN_ENGINE`` chooses the engine: ``real`` (default, canopy + leaf v14 from ``CG_MODELS_DIR``) or ``stub``
+v14, ``SCAN_LEAF_COUNT`` = on | off (default: on for full, off for registration, D120). ``CG_SHAPES_PRELOAD`` = off | background | block. ``CG_SCAN_ENGINE`` chooses the engine: ``real`` (default, the models above from ``CG_MODELS_DIR``) or ``stub``
 (the test answer of api/scan_stub.py). If the real models are missing the server still starts, prints why, reports
 it in ``/health`` and answers scans with 503: it never falls back to fake answers.
 Other settings as in api/run_stub.py (web/.env.local for the Supabase URL / publishable key and the port,
@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -49,8 +51,20 @@ def real_app(settings):
               flush=True)
     else:
         print("release: registration - /v1/measure is not mounted", flush=True)
+    shapes = Shapes(os.environ.get("CG_MODELS_DIR"))
+    # CG_SHAPES_PRELOAD: off (default, loads on the first /shapes call) | background (a thread right after start)
+    # | block (before the port opens: for Cloud Run, where CPU is throttled between requests).
+    preload = os.environ.get("CG_SHAPES_PRELOAD", "off")
+    if preload not in ("off", "background", "block"):
+        raise SystemExit(f"CG_SHAPES_PRELOAD must be off, background or block, not {preload!r}")
+    if preload == "block":
+        started = time.perf_counter()
+        shapes.ready()
+        print(f"shapes: {shapes.describe()} after {time.perf_counter() - started:.1f} s", flush=True)
+    elif preload == "background":
+        threading.Thread(target=shapes.ready, daemon=True).start()
     return build_app(settings, engine=engine, engine_error=error, measurer=measurer, measurer_error=measure_error,
-                    shapes=Shapes(os.environ.get("CG_MODELS_DIR")), release=release)
+                    shapes=shapes, release=release)
 
 
 def main() -> None:

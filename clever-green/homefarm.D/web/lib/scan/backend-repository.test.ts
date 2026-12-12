@@ -275,7 +275,7 @@ describe("BackendRepository: owner actions, undo, archive", () => {
     await repo.startScan(GH, null);
     expect(await repo.canUndo(first)).toBe(false); // only the latest scan
     const actionsBefore = store.actions.length;
-    await repo.undoLatestScan(GH);
+    await repo.undoScan((await repo.listScans(GH))[0].scan_id);
     const sort = (ps: Plant[]) => [...ps].sort((a, b) => a.plant_id.localeCompare(b.plant_id));
     expect(sort(store.plants)).toEqual(sort(afterFirst));
     expect(store.scans.at(-1)!.undone_at).not.toBeNull();
@@ -333,10 +333,10 @@ describe("BackendRepository: owner actions, undo, archive", () => {
     await repo.startScan(GH, null);
     const p = store.plants[0];
     const saves = store.saves.length;
-    await repo.updatePlace(p.plant_id, p.row!, p.slot!);
-    // setPlantPlace marks the plant as owner-checked, so the first call may save; the second cannot change anything.
+    await repo.updatePlant(p.plant_id, { name: p.name });
+    // the first call marks the plant as owner-checked, so it may save; the second cannot change anything.
     const afterFirst = store.saves.length;
-    await repo.updatePlace(p.plant_id, p.row!, p.slot!);
+    await repo.updatePlant(p.plant_id, { name: p.name });
     expect(store.saves.length).toBe(afterFirst);
     expect(afterFirst - saves).toBeLessThanOrEqual(1);
   });
@@ -418,6 +418,26 @@ describe("photos and helpers", () => {
     expect(after.archived.map((p) => p.archived_reason)).toEqual(Array(before.length * 2).fill(RESCAN_REASON));
     const failing = { startScan: async () => { throw new Error("no"); }, archivePlant: async () => { throw new Error("must not run"); } };
     await expect(scanInto(failing, GH, null, null, ["x"])).rejects.toThrow("no"); // failed scan changes nothing
+    const ctl = new AbortController();
+    ctl.abort(); // "취소" before the save: nothing is kept, nothing archived
+    const plantsBefore = (await repo.listPlants(GH)).active.length;
+    await expect(scanInto(repo, GH, null, null, after.active.map((p) => p.plant_id), false, ctl.signal)).rejects.toThrow();
+    expect((await repo.listPlants(GH)).active.length).toBe(plantsBefore);
+    const stuck = { startScan: async () => "s1", archivePlant: async (id: string) => { if (id === "b") throw new Error("no"); } };
+    expect(await scanInto(stuck, GH, null, null, ["a", "b", "c"])).toEqual({ scanId: "s1", kept: 1 }); // told, not hidden
+  });
+
+  it("'새 식물만 더하기' holds every box: nothing registers until the owner checks it", async () => {
+    const { repo } = setup();
+    await scanInto(repo, GH, null, null);
+    const before = (await repo.listPlants(GH)).active.length;
+    expect(before).toBeGreaterThan(0);
+    const { scanId } = await scanInto(repo, GH, null, null, [], true);
+    const data = await repo.listPlants(GH);
+    const rec = (await repo.getScan(scanId))!;
+    expect(rec.items.length).toBeGreaterThan(0);
+    expect(rec.items.every((x) => x.mark === "needs_check" && x.plant_id === null)).toBe(true);
+    expect(data.active.length).toBe(before); // no double registration
   });
 });
 

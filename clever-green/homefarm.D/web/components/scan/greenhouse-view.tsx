@@ -17,8 +17,9 @@ import { RecordsView } from "@/components/records/records-view";
 import { AnalysisTab } from "./analysis-tab";
 import { kindOf, PlaceError } from "@/lib/scan/place";
 import { PlaceIcon, PlaceSheet } from "./place-sheet";
-import { formatWhen, MarkBadge, scanPhotoSrc, TopBar } from "./parts";
+import { formatWhen, Gone, MarkBadge, scanPhotoSrc, TopBar } from "./parts";
 import { EditSheet } from "./sheets";
+import { useBusy } from "./use-busy";
 import { useShelfData, type ShelfData } from "./use-shelf-data";
 import { Viewer3D, type ViewerPlant } from "./viewer-3d";
 
@@ -31,9 +32,9 @@ const TABS = [
 
 export function GreenhouseView({ greenhouseId, tab, plantId }: { greenhouseId: string; tab: string; plantId?: string }) {
   const { data, error } = useShelfData(greenhouseId);
-  if (error) return <p role="alert" className="p-4">불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
+  if (error) return <Gone title="장소" text="불러오지 못했어요. 잠시 뒤 다시 열어 주세요." back="/greenhouses" alert />;
   if (!data) return <p className="p-4 text-muted-foreground">불러오는 중…</p>;
-  if (!data.greenhouse) return <p className="p-4">이 온실을 찾을 수 없어요.</p>;
+  if (!data.greenhouse) return <Gone title="장소" text="이 장소를 찾을 수 없어요." back="/greenhouses" />;
   const gh = data.greenhouse;
   const base = `/greenhouses/${gh.id}`;
   const tabs = visibleTabs(TABS); // registration release: no 기록 / 분석 (D110)
@@ -114,6 +115,7 @@ function PlantsTab({ data, plantId }: { data: ShelfData; plantId?: string }) {
   const [sel, setSel] = useState<string[]>([]);
   const [moved, setMoved] = useState<{ ids: string[]; from: string[]; to: string } | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  const restore = useBusy((e) => (e instanceof PlaceError ? e.message : "복원하지 못했어요 — 다시 시도"));
   const layout = useMemo(() => autoLayout(data.active, gh.width_cm, gh.depth_cm), [data.active, gh.width_cm, gh.depth_cm]);
   const orderOf = new Map(layout.map((l) => [l.plant.plant_id, l.order]));
   const pots = useMemo<ViewerPlant[]>(() => {
@@ -205,8 +207,13 @@ function PlantsTab({ data, plantId }: { data: ShelfData; plantId?: string }) {
                 type="button"
                 className="min-h-11 font-semibold underline"
                 onClick={async () => {
-                  await getRepository().movePlants(moved.ids, moved.from[0]);
-                  setMoved(null);
+                  setMoveError(null);
+                  try {
+                    await getRepository().movePlants(moved.ids, moved.from[0]);
+                    setMoved(null);
+                  } catch (e) {
+                    setMoveError(e instanceof PlaceError ? e.message : "되돌리지 못했어요. 잠시 뒤 다시 해 주세요.");
+                  }
                 }}
               >
                 되돌리기
@@ -262,6 +269,7 @@ function PlantsTab({ data, plantId }: { data: ShelfData; plantId?: string }) {
       </section>
       <section className="rounded-2xl border bg-card px-4">
         <h2 className="pt-3 text-base font-bold">보관한 식물 {data.archived.length}</h2>
+        {restore.problem && <p role="alert" className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{restore.problem}</p>}
         {data.archived.length === 0 && <p className="py-3 text-sm text-muted-foreground">보관한 식물이 없어요. 없어진 식물은 지우지 않고 여기에 보관해요.</p>}
         {data.archived.length > 0 && <p className="pt-1 text-sm text-muted-foreground">보관한 식물은 장소를 옮길 수 없어요. 먼저 복원해 주세요.</p>}
         <ul>
@@ -273,7 +281,7 @@ function PlantsTab({ data, plantId }: { data: ShelfData; plantId?: string }) {
                   {p.archived_reason} · {p.archived_at ? formatWhen(p.archived_at) : ""} · 기록은 그대로 있어요
                 </span>
               </span>
-              <Button variant="outline" className="h-11" onClick={() => getRepository().restorePlant(p.plant_id)}>
+              <Button variant="outline" className="h-11" disabled={restore.busy} onClick={() => restore.run(() => getRepository().restorePlant(p.plant_id))}>
                 복원
               </Button>
             </li>
@@ -319,8 +327,11 @@ function PlantsTab({ data, plantId }: { data: ShelfData; plantId?: string }) {
 
 function ScansTab({ data }: { data: ShelfData }) {
   const gh = data.greenhouse!;
+  const undo = useBusy();
   if (data.scans.length === 0) return <p className="rounded-2xl border bg-card p-6 text-center text-muted-foreground">아직 스캔이 없어요. 아래 &quot;이 장소 스캔하기&quot;로 시작하세요.</p>;
   return (
+    <>
+    {undo.problem && <p role="alert" className="mb-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{undo.problem}</p>}
     <ul className="space-y-2">
       {data.scans.map((rec, i) => {
         const n = summarize(rec);
@@ -338,7 +349,7 @@ function ScansTab({ data }: { data: ShelfData }) {
               </span>
             </Link>
             {i === 0 && data.canUndoLatest && (
-              <Button variant="outline" className="h-11" onClick={() => window.confirm(`이 스캔 전 상태로 되돌릴까요? ${takenBackNote(getRepository().mode)}`) && getRepository().undoLatestScan(gh.id)}
+              <Button variant="outline" className="h-11" disabled={undo.busy} onClick={() => window.confirm(`이 스캔 전 상태로 되돌릴까요? ${takenBackNote(getRepository().mode)}`) && undo.run(() => getRepository().undoScan(rec.scan_id))}
               >
                 되돌리기
               </Button>
@@ -347,5 +358,6 @@ function ScansTab({ data }: { data: ShelfData }) {
         );
       })}
     </ul>
+    </>
   );
 }

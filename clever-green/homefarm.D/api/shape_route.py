@@ -15,16 +15,18 @@ import threading
 from pathlib import Path
 from typing import List, Optional
 
+from PIL import Image
 from pydantic import BaseModel, Field
 
 from api.measure_route import c_path
 
 MAX_BOXES = 99
+EMBED_CHUNK = 16  # boxes per BioCLIP 2 pass: keeps a 99-box photo inside the 4 GiB container (not a tuned value)
 
 
 class ShapeBox(BaseModel):
     item_id: str = Field(min_length=1, max_length=32)
-    box: List[float] = Field(min_length=4, max_length=4)
+    box: List[float] = Field(min_length=4, max_length=4)  # finite: checked in the route (a NaN 422 cannot be written as JSON)
 
 
 class ShapeRequest(BaseModel):
@@ -38,8 +40,11 @@ def _entry(models_dir: Optional[str], role: str = "shape_probe") -> Optional[dic
     f = Path(models_dir) / "manifest.json"
     if not f.is_file():
         return None
-    entries = json.loads(f.read_text(encoding="utf-8")).get("models", [])
-    return next((e for e in entries if e.get("role") == role), None)
+    try:  # a broken manifest = no shapes, never a server that does not start
+        entries = json.loads(f.read_text(encoding="utf-8")).get("models", [])
+        return next((e for e in entries if e.get("role") == role), None)
+    except (OSError, ValueError, AttributeError):
+        return None
 
 
 class Shapes:
@@ -49,6 +54,7 @@ class Shapes:
         self.models_dir = models_dir
         self._suggester = suggester
         self._error: Optional[str] = None
+        self._last_error: Optional[str] = None  # the latest failed request, after a good load
         self._lock = threading.Lock()
         entry = _entry(models_dir)
         self.name = f"{entry['name']} {entry.get('version', '')}".strip() if entry else None
@@ -69,7 +75,9 @@ class Shapes:
             sys.path.append(root)
         from phone_analysis.shape_suggest import ShapeSuggester
 
-        return ShapeSuggester(f, model_dir=model_dir)
+        s = ShapeSuggester(f, model_dir=model_dir)
+        s.suggest(Image.new("RGB", (8, 8)), [[0, 0, 8, 8]])  # loads BioCLIP 2 now (preload "block", D127) and proves it runs
+        return s
 
     def ready(self):
         with self._lock:
@@ -82,12 +90,17 @@ class Shapes:
 
     def answer(self, scan_id: str, image, items: List[ShapeBox]) -> dict:
         s = self.ready()
-        if s is None:
-            out = [{"item_id": it.item_id, "shape_top3": [], "shape_auto": None} for it in items]
-            return {"scan_id": scan_id, "shape_model": None, "shape_status": "model_missing", "items": out}
-        found = s.suggest(image, [it.box for it in items])
-        out = [{"item_id": it.item_id, **r} for it, r in zip(items, found)]
-        return {"scan_id": scan_id, "shape_model": self.name or "shape_probe", "shape_status": "ok", "items": out}
+        if s is not None:
+            boxes = [it.box for it in items]
+            try:
+                found = [r for i in range(0, len(boxes), EMBED_CHUNK) for r in s.suggest(image, boxes[i:i + EMBED_CHUNK])]
+            except Exception as exc:  # e.g. out of memory: no shapes this time, the scan is unaffected
+                self._last_error = str(exc)
+            else:
+                out = [{"item_id": it.item_id, **r} for it, r in zip(items, found)]
+                return {"scan_id": scan_id, "shape_model": self.name or "shape_probe", "shape_status": "ok", "items": out}
+        out = [{"item_id": it.item_id, "shape_top3": [], "shape_auto": None} for it in items]
+        return {"scan_id": scan_id, "shape_model": None, "shape_status": "model_missing", "items": out}
 
     def describe(self) -> dict:
-        return {"model": self.name, "loaded": self._suggester is not None, "error": self._error}
+        return {"model": self.name, "loaded": self._suggester is not None, "error": self._error or self._last_error}

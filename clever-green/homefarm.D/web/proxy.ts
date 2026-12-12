@@ -4,7 +4,8 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseConfigured } from "@/li
 import { DEMO_PATHS, demoEntryOpen } from "@/lib/demo-entry";
 
 // Paths a signed-out visitor may open.
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/auth/signout"];
+// The legal pages are open so a visitor can read them before signing in.
+const PUBLIC_PATHS = ["/login", "/auth/callback", "/auth/signout", "/privacy", "/terms", "/data"];
 
 // Runs before every page: refreshes the Supabase session cookie and sends signed-out visitors to /login.
 export async function proxy(request: NextRequest) {

@@ -10,7 +10,7 @@ import { preparePhoto } from "./prepare-photo";
 import { PlaceError, type GreenhousePatch } from "./place";
 import type { NewGreenhouse } from "./repository";
 
-const BUCKET = "photos";
+import { PHOTO_BUCKET as BUCKET } from "../account/storage-list";
 // Grid used for a workbench that has none stored (created outside these screens).
 const DEFAULT_GRID = { rows: 3, slots: 5 };
 const SIGNED_URL_SECONDS = 3600;
@@ -113,6 +113,19 @@ function scanRow(r: ScanRecord): Row {
   };
 }
 
+const PAGE = 1000; // the most rows the API answers at once
+
+/** All rows of one query, page by page; `{ data, error }` like a single query. */
+async function pages(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>) {
+  const data: Row[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const r = await page(from, from + PAGE - 1);
+    if (r.error || !r.data) return { data, error: r.error ?? new Error("no data") };
+    data.push(...r.data);
+    if (r.data.length < PAGE) return { data, error: null };
+  }
+}
+
 export class SupabaseStore implements ShelfStore {
   constructor(
     private supabase: SupabaseClient = createClient(),
@@ -127,23 +140,27 @@ export class SupabaseStore implements ShelfStore {
   }
 
   async load(): Promise<LoadedState> {
+    // every page: the API answers at most 1000 rows, and the newest scans are the last ones (D129 survey #23)
     const [w, p, s, o] = await Promise.all([
-      this.supabase
+      pages((a, b) => this.supabase
         .from("workbenches")
         .select("id,name,grid_rows,grid_slots,width_cm,depth_cm,light_type,kind,archived_at,photos_per_scan,scan_version")
-        .order("created_at"),
-      this.supabase
+        .order("created_at").order("id")
+        .range(a, b)),
+      pages((a, b) => this.supabase
         .from("plants")
         .select(
           "id,workbench_id,name,crop_group,crop_name,crop_name_source,shape_key,shape_source,plant_status,cultivar_name,place_row,place_slot,status,archived_at,archived_reason,registered_by,created_by_scan,created_at,placed_at",
         )
         .is("deleted_at", null) // a plant in the trash (D70) is not part of the shelf until it is restored
-        .order("created_at"),
-      this.supabase
+        .order("created_at").order("id")
+        .range(a, b)),
+      pages((a, b) => this.supabase
         .from("scans")
         .select("id,workbench_id,at,result,items_state,missing,snapshot,undone_at")
         .eq("kind", "shelf")
-        .order("at"),
+        .order("at").order("id")
+        .range(a, b)),
       // latest measured canopy per plant (W-P), only for the 3D size (D83 choice 5)
       this.supabase
         .from("observations")
@@ -249,7 +266,8 @@ export class SupabaseStore implements ShelfStore {
   async markPhoto(photoId: string, status: "done" | "failed", scanId: string | null): Promise<void> {
     const patch: Row = { analysis_status: status };
     if (scanId) patch.scan_id = scanId;
-    await this.supabase.from("photos").update(patch).eq("id", photoId);
+    const { error } = await this.supabase.from("photos").update(patch).eq("id", photoId);
+    if (error) throw new Error(error.message);
   }
 
   async analyze(request: AnalyzeRequest): Promise<Scan> {

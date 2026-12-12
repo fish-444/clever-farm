@@ -17,7 +17,7 @@ import { RecordError } from "./memory";
 import type { RecordsRepository } from "./repository";
 import type { PlantCare, RecordInput, RecordItem, RecordKind, Scope, TrashEntry } from "./types";
 
-const BUCKET = "photos";
+import { PHOTO_BUCKET as BUCKET } from "../account/storage-list";
 const SIGNED_URL_SECONDS = 3600;
 /** How long the plant list (id -> greenhouse, soil, interval) is reused between reads. */
 const PLANTS_REUSE_MS = 5000;

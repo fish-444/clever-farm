@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ExportButton, RestoreButton } from "@/components/account-export";
 import { deletionConfigured } from "@/lib/account/admin-deps";
+import { LegalLinks } from "@/components/legal-page";
 
 // Only these fixed messages are shown; any other "msg" value is ignored.
 const MESSAGES: Record<string, string> = {
@@ -35,7 +36,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
         <h2 className="text-lg font-medium">내 데이터</h2>
         <ExportButton />
         <RestoreButton />
-        <Link href="/records/trash" className="text-sm underline">
+        <Link href="/records/trash" className="flex min-h-11 items-center text-sm underline">
           휴지통 — 지운 기록과 되돌린 스캔의 식물 되살리기
         </Link>
       </section>
@@ -63,6 +64,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <p className="text-sm text-muted-foreground">지금은 탈퇴를 처리할 수 없어요 (서버 설정이 없어요).</p>
         )}
       </section>
+      <LegalLinks />
     </main>
   );
 }

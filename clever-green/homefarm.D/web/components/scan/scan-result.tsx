@@ -6,28 +6,31 @@ import { useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ItemState, Plant, ScanRecord } from "@/lib/scan/contract";
 import { cropLabel, cropShort, shapeInfo } from "@/lib/scan/crops";
-import { compareWithLast, countNote, GONE_REASON, itemReason, summarize } from "@/lib/scan/logic";
+import { compareWithLast, countNote, GONE_REASON, itemReason, summarize, type MissingAction } from "@/lib/scan/logic";
 import { takenBackNote } from "@/lib/scan/remove-notes";
 import { endVisit } from "@/lib/scan/photo-session";
 import { getRepository } from "@/lib/scan/repository";
-import { MarkBadge, ShelfPhoto, TopBar } from "./parts";
+import { Gone, MarkBadge, ShelfPhoto, TopBar } from "./parts";
 import { CheckSheet, EditSheet } from "./sheets";
+import { useBusy } from "./use-busy";
 import { useShelfData } from "./use-shelf-data";
 
-export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; scanId: string }) {
+/** `kept`: old plants that "전부 다시 등록" could not archive (still active next to the new ones). */
+export function ScanResult({ greenhouseId, scanId, kept = 0 }: { greenhouseId: string; scanId: string; kept?: number }) {
   const { data, error } = useShelfData(greenhouseId);
   const router = useRouter();
   const [check, setCheck] = useState<{ open: boolean; start: string | null; n: number }>({ open: false, start: null, n: 0 });
   const [edit, setEdit] = useState<{ open: boolean; id: string | null; n: number }>({ open: false, id: null, n: 0 });
   const [askUndo, setAskUndo] = useState(false);
+  const undo = useBusy();
   const [hot, setHot] = useState<string | null>(null); // the box a tapped "확인 필요" row points at
   const photo = useRef<HTMLDivElement>(null);
 
   const back = `/greenhouses/${greenhouseId}`;
-  if (error) return <p role="alert" className="p-4">불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>;
+  if (error) return <Gone title="스캔 결과" text="불러오지 못했어요. 잠시 뒤 다시 열어 주세요." back={back} alert />;
   if (!data) return <p className="p-4 text-muted-foreground">불러오는 중…</p>;
   const rec = data.scans.find((r) => r.scan_id === scanId);
-  if (!data.greenhouse || !rec) return <p className="p-4">이 스캔을 찾을 수 없어요.</p>;
+  if (!data.greenhouse || !rec) return <Gone title="스캔 결과" text="이 스캔을 찾을 수 없어요." back={data.greenhouse ? back : "/greenhouses"} />;
   const gh = data.greenhouse;
 
   const n = summarize(rec);
@@ -37,6 +40,8 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
   const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
   const potsNote = countNote(rec.scan);
   const isLatest = data.scans[0] === rec;
+  // plants that were here before this photo and still are (0 after "처음부터 다시 등록": those were archived)
+  const already = rec.snapshot.filter((p) => data.active.some((a) => a.plant_id === p.plant_id)).length;
   const plantOf = (id: string | null) => data.active.find((p) => p.plant_id === id) ?? data.archived.find((p) => p.plant_id === id);
   const itemOf = (id: string) => rec.scan.items.find((x) => x.item_id === id)!;
   const groups: [string, ItemState[]][] = [
@@ -75,9 +80,19 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
           {n.confirmed + n.edited > 0 && <span className="font-normal text-muted-foreground"> · 확인함 {n.confirmed + n.edited}</span>}
           {n.excluded > 0 && <span className="font-normal text-muted-foreground"> · 제외 {n.excluded}</span>}
         </p>
+        {kept > 0 && !rec.undone_at && (
+          <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-warn">
+            전에 있던 식물 {kept}개를 보관하지 못했어요. 장소 화면의 목록에서 보관해 주세요.
+          </p>
+        )}
+        {already > 0 && n.needs_check > 0 && !rec.undone_at && (
+          <p role="status" className="rounded-lg bg-info-soft px-3 py-2 text-info">
+            이 장소에 이미 {already}개 있어요. 새 식물만 확인해 주세요. 확인한 식물만 등록돼요.
+          </p>
+        )}
         {rec.scan.items.length === 0 && (
           <p role="status" className="rounded-lg bg-info-soft px-3 py-2 text-info">
-            식물을 찾지 못했어요. 지금 모델은 알로카시아만 찾아요.
+            {getRepository().mode === "fixture" ? "식물을 찾지 못했어요. 지금 모델은 알로카시아만 찾아요." : "식물을 찾지 못했어요. 식물이 잘 보이게 다시 찍어 주세요."}
           </p>
         )}
         {potsNote && !rec.undone_at && (
@@ -224,9 +239,9 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
                   <Button
                     size="lg"
                     className="h-12 bg-destructive text-base text-white"
+                    disabled={undo.busy}
                     onClick={async () => {
-                      await getRepository().undoLatestScan(gh.id);
-                      setAskUndo(false);
+                      if (await undo.run(() => getRepository().undoScan(rec.scan_id))) setAskUndo(false);
                     }}
                   >
                     되돌리기
@@ -234,6 +249,7 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
                 </div>
               </div>
             )}
+            {undo.problem && <p role="alert" className="mt-2 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{undo.problem}</p>}
             <p className="mt-2 text-[13px] text-muted-foreground">다음 스캔 전이나 24시간 안에만 되돌릴 수 있어요.</p>
           </div>
         )}
@@ -271,7 +287,7 @@ export function ScanResult({ greenhouseId, scanId }: { greenhouseId: string; sca
                 </tbody>
               </table>
             </div>
-            <p>자동 등록 여부는 분석 쪽이 정해서 보내요 (화면에는 기준 숫자가 없어요). 상자는 시연용으로 손으로 놓았어요.</p>
+            <p>자동 등록 여부는 분석 쪽이 정해서 보내요 (화면에는 기준 숫자가 없어요).{getRepository().mode === "fixture" && " 상자는 시연용으로 손으로 놓았어요."}</p>
           </div>
         </details>
 
@@ -323,8 +339,10 @@ function MissingRow({
 }) {
   const [moving, setMoving] = useState(false);
   const [target, setTarget] = useState("");
+  const { busy, problem, run } = useBusy();
   if (!plant) return null;
   const r = getRepository();
+  const choose = (a: MissingAction) => run(() => r.resolveMissing(rec.scan_id, plant.plant_id, a));
   const done =
     choice === "keep"
       ? "그대로 둠"
@@ -356,25 +374,26 @@ function MissingRow({
             <Button variant="outline" className="h-12" onClick={() => setMoving(false)}>
               취소
             </Button>
-            <Button className="h-12" onClick={() => r.resolveMissing(rec.scan_id, plant.plant_id, { kind: "moved", greenhouseId: target || null })}>
+            <Button className="h-12" disabled={busy} onClick={() => choose({ kind: "moved", greenhouseId: target || null })}>
               옮겼어요
             </Button>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-3 gap-2">
-          <Button variant="outline" className="h-12 px-1" disabled={disabled} onClick={() => r.resolveMissing(rec.scan_id, plant.plant_id, { kind: "keep" })}>
+          <Button variant="outline" className="h-12 px-1" disabled={disabled || busy} onClick={() => choose({ kind: "keep" })}>
             그대로 두기
           </Button>
           <Button variant="outline" className="h-12 px-1" disabled={disabled} onClick={() => setMoving(true)}>
             옮겼어요
           </Button>
-          <Button variant="outline" className="h-12 px-1" disabled={disabled} onClick={() => r.resolveMissing(rec.scan_id, plant.plant_id, { kind: "gone" })}>
+          <Button variant="outline" className="h-12 px-1" disabled={disabled || busy} onClick={() => choose({ kind: "gone" })}>
             없어졌어요
           </Button>
           <p className="col-span-3 text-[13px] text-muted-foreground">없어졌어요 = 보관이에요. 지우지 않고 기록·사진도 남아요.</p>
         </div>
       )}
+      {problem && <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{problem}</p>}
     </li>
   );
 }

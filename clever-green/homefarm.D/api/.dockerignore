@@ -1,0 +1,6 @@
+# the staging folder is already minimal; these only guard against a stray file
+**/__pycache__
+**/*.pyc
+**/.env*
+**/tests
+**/*.ipynb

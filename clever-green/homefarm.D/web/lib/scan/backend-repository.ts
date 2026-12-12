@@ -11,7 +11,6 @@ import {
   ownerAction,
   resolveMissing,
   restorePlant,
-  setPlantPlace,
   undoScan,
   updatePlant,
   type DemoState,
@@ -273,7 +272,7 @@ export class BackendRepository implements ShelfScanRepository {
    * 1. the photo is saved first (so a failed analysis can be retried without losing it),
    * 2. the analysis server answers, 3. the answer is applied with the same rules as the demo and saved.
    */
-  async startScan(greenhouseId: string, photo: Blob | null, expectedPots: number | null = null) {
+  async startScan(greenhouseId: string, photo: Blob | null, expectedPots: number | null = null, hold = false, signal?: AbortSignal) {
     let saved: { photoId: string; path: string } | null = null;
     if (photo) {
       saved = this.uploaded.get(photo) ?? (await this.store.uploadScanPhoto(greenhouseId, photo));
@@ -308,7 +307,18 @@ export class BackendRepository implements ShelfScanRepository {
       answer = withShapes(answer, shapes);
     }
 
-    const next = await this.mutate((s, now) => applyScan(s, greenhouseId, { ...answer, taken_at: now }, now).state);
+    if (signal?.aborted) {
+      // "취소" while the server worked: keep nothing (D129 survey #2)
+      if (saved) await this.store.markPhoto(saved.photoId, "failed", null).catch(() => undefined);
+      signal.throwIfAborted();
+    }
+    let next: DemoState;
+    try {
+      next = await this.mutate((s, now) => applyScan(s, greenhouseId, { ...answer, taken_at: now }, now, hold).state);
+    } catch (e) {
+      if (saved) await this.store.markPhoto(saved.photoId, "failed", null).catch(() => undefined); // not left "pending"
+      throw e;
+    }
     // applyScan's own id was temporary; the saved record is the newest one of this greenhouse.
     const scanId = next.scans.filter((r) => r.greenhouse_id === greenhouseId).at(-1)!.scan_id;
     if (saved) await this.store.markPhoto(saved.photoId, "done", scanId).catch(() => undefined);
@@ -327,12 +337,8 @@ export class BackendRepository implements ShelfScanRepository {
     return canUndo((await this.read()).state, scanId, this.clock().getTime());
   }
 
-  async undoLatestScan(greenhouseId: string) {
-    await this.mutate((s, now) => {
-      const latest = s.scans.filter((r) => r.greenhouse_id === greenhouseId).at(-1);
-      if (!latest) throw new Error("no scan");
-      return undoScan(s, latest.scan_id, now);
-    });
+  async undoScan(scanId: string) {
+    await this.mutate((s, now) => undoScan(s, scanId, now));
   }
 
   async archivePlant(plantId: string, reason: string) {
@@ -341,10 +347,6 @@ export class BackendRepository implements ShelfScanRepository {
 
   async restorePlant(plantId: string) {
     await this.mutate((s, now) => restorePlant(s, plantId, now));
-  }
-
-  async updatePlace(plantId: string, row: number, slot: number) {
-    await this.mutate((s, now) => setPlantPlace(s, plantId, row, slot, now));
   }
 
   async updatePlant(plantId: string, patch: PlantPatch) {

@@ -1,4 +1,5 @@
 import { APP_NAME } from "@/lib/app-config";
+import { LegalLinks } from "@/components/legal-page";
 import { supabaseConfigured } from "@/lib/supabase/env";
 import { KakaoButton } from "./kakao-button";
 
@@ -37,6 +38,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <p className="text-sm text-destructive">로그인 설정이 없어요 (.env.local 을 확인해 주세요).</p>
       )}
       <p className="text-sm text-muted-foreground">닉네임만 사용해요.</p>
+      <LegalLinks />
     </main>
   );
 }

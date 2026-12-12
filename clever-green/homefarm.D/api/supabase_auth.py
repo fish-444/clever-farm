@@ -75,7 +75,8 @@ def make_require_user(
 
     def require_user(authorization: Optional[str] = Header(default=None)) -> str:
         token = bearer_token(authorization)
-        if token is None:
+        # not a JWT (header.payload.signature): refused here, without a call to Supabase per junk request
+        if token is None or token.count(".") != 2 or len(token) > 8192:
             raise HTTPException(status_code=401, detail=MSG_LOGIN_REQUIRED)
         if not settings.configured:
             raise HTTPException(status_code=503, detail=MSG_AUTH_UNREACHABLE)
@@ -101,9 +102,10 @@ def make_require_user(
         if response.status_code != 200:
             raise HTTPException(status_code=503, detail=MSG_AUTH_UNREACHABLE)
         try:
-            user_id = response.json().get("id")
+            body = response.json()
         except ValueError:
-            user_id = None
+            body = None
+        user_id = body.get("id") if isinstance(body, dict) else None
         if not isinstance(user_id, str) or not user_id:
             raise HTTPException(status_code=401, detail=MSG_LOGIN_REQUIRED)
 

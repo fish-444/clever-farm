@@ -33,6 +33,7 @@ function fakeSupabase() {
     const b = {
       select: () => b,
       order: () => b,
+      range: (from: number, to: number) => ((rows = ((prev) => () => prev().slice(from, to + 1))(rows)), b),
       is: () => b,
       eq: (col: string, val: unknown) => ((rows = ((prev) => () => prev().filter((r) => col in r ? r[col] === val : true))(rows)), b),
       single: () => b,

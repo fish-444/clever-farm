@@ -85,9 +85,7 @@ def suggester(tmp_path, embed):
     root = str(c_path())
     if root not in sys.path:
         sys.path.append(root)
-    from phone_analysis.shape_suggest import ShapeSuggester
-
-    return ShapeSuggester(probe(tmp_path), embed=embed)
+    return pytest.importorskip("phone_analysis.shape_suggest").ShapeSuggester(probe(tmp_path), embed=embed)
 
 
 def shape_body(n=2):
@@ -118,6 +116,47 @@ def test_shapes_model_missing_gives_null_shapes_and_scan_still_works(tmp_path):
         assert c.post("/v1/scan", headers=GOOD, json=body()).status_code == 200
 
 
+def test_shapes_embed_in_chunks_and_a_failure_is_model_missing_not_500(tmp_path):
+    sizes = []
+    s = suggester(tmp_path, lambda pils: (sizes.append(len(pils)), np.tile([1, 0, 0, 0], (len(pils), 1)).astype(np.float32))[1])
+    c = app_client(shapes=Shapes(None, suggester=s))
+    out = c.post("/v1/scan/s/shapes", headers=GOOD, json=shape_body(40)).json()
+    assert out["shape_status"] == "ok" and len(out["items"]) == 40 and max(sizes) <= 16 and sum(sizes) == 40
+
+    def boom(pils):
+        raise MemoryError("no room")
+    holder = Shapes(None, suggester=suggester(tmp_path, boom))
+    out = app_client(shapes=holder).post("/v1/scan/s/shapes", headers=GOOD, json=shape_body()).json()
+    assert out["shape_status"] == "model_missing" and holder.describe()["error"] == "no room"
+
+
+def test_shapes_refuses_a_box_that_is_not_a_number():
+    for bad in ("NaN", "Infinity"):
+        raw = json.dumps(shape_body()).replace("[10, 10, 200, 200]", f"[{bad}, 10, 200, 200]")
+        r = app_client().post("/v1/scan/s/shapes", headers={**GOOD, "Content-Type": "application/json"}, content=raw)
+        assert r.status_code == 422, bad
+
+
+def test_a_broken_manifest_never_stops_the_server(tmp_path):
+    for text in ("{not json", "[]", '{"models": [1]}'):
+        (tmp_path / "manifest.json").write_text(text)
+        assert Shapes(str(tmp_path)).ready() is None
+        with pytest.raises(ModelsMissing):
+            YoloEngine(tmp_path, "v14", False)
+
+
+def test_health_is_503_when_the_finder_is_not_loaded():
+    c = TestClient(build_app(SETTINGS, engine=None, engine_error="x", require_user=fake_user))
+    r = c.get("/health")
+    assert r.status_code == 503 and r.json()["ok"] is False
+
+
+def test_shapes_refuses_paths_outside_the_own_folder():
+    c = app_client()
+    for path in (f"{USER}/../x.jpg", f"{USER}/a/./b.jpg", f"{USER}//a.jpg", f"{USER}/a b.jpg", f"{USER}/%2e%2e/a.jpg", USER):
+        assert c.post("/v1/scan/s/shapes", headers=GOOD, json={**shape_body(), "photo_path": path}).status_code == 403, path
+
+
 def test_shapes_refuses_another_users_photo_and_needs_login():
     c = app_client()
     other = {**shape_body(), "photo_path": "22222222-2222-2222-2222-222222222222/gh/a.jpg"}
@@ -137,6 +176,8 @@ def test_probe_classes_all_have_a_3d_shape_in_the_web_map(tmp_path):
 
 def test_shapes_with_the_real_embedding_model_from_local_files(tmp_path, monkeypatch):
     """BioCLIP 2 from CG_MODELS_DIR with the network switched off; the probe here is a stand-in with made-up weights."""
+    if not (c_path() / "phone_analysis" / "shape_suggest.py").is_file():
+        pytest.skip("homefarm.C shape code not found (HOMEFARM_C_PATH)")
     embed = next((e for e in json.loads((MODELS / "manifest.json").read_text(encoding="utf-8"))["models"]
                   if e["role"] == "shape_embed"), None)
     if embed is None or not (MODELS / embed["dir"] / "open_clip_model.safetensors").is_file():
@@ -246,3 +287,81 @@ def test_the_other_finder_loads_on_first_use(tmp_path):
     assert set(engine.models) == {"canopy", "plant_finder"}
     with pytest.raises(ModelsMissing):
         YoloEngine(models_dir(tmp_path / "x", with_plant_finder=False), "v14", leaf_count=False).detect(image, "plant_finder")
+
+
+# ---- Cloud Run image (prompt 8): only the models in use are shipped
+
+
+@needs_weights
+def test_engine_starts_with_only_the_plant_finder_and_checks_its_sha256(tmp_path):
+    d = models_dir(tmp_path, with_plant_finder=True)
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    only = [e for e in manifest["models"] if e["role"] == "plant_finder"]
+    for e in manifest["models"]:
+        if e["role"] != "plant_finder":
+            (d / e["file"]).unlink()  # the image has no canopy / leaf weights
+    (d / "manifest.json").write_text(json.dumps({"models": only}), encoding="utf-8")
+    assert set(YoloEngine(d, "plant_finder", leaf_count=False).models) == {"plant_finder"}
+    with pytest.raises(ModelsMissing, match="no manifest entry"):
+        YoloEngine(d, "v14", leaf_count=False)  # not shipped: an error, not a silent fallback
+    (d / "manifest.json").write_text(json.dumps({"models": [{**only[0], "sha256": "0" * 64}]}), encoding="utf-8")
+    with pytest.raises(ModelsMissing, match="sha256"):
+        YoloEngine(d, "plant_finder", leaf_count=False)
+    (d / "manifest.json").write_text(json.dumps({"models": only * 2}), encoding="utf-8")
+    with pytest.raises(ModelsMissing, match="more than one"):
+        YoloEngine(d, "plant_finder", leaf_count=False)
+
+
+@needs_weights
+def test_the_other_finder_is_sha256_checked_when_it_loads_on_first_use(tmp_path):
+    d = models_dir(tmp_path, with_plant_finder=True)
+    engine = YoloEngine(d, "plant_finder", leaf_count=False)
+    canopy = next(e for e in engine.entries if e["role"] == "canopy")
+    (d / canopy["file"]).write_bytes(b"swapped")
+    with pytest.raises(ModelsMissing, match="sha256"):
+        engine.detect(Image.open(SHELF).convert("RGB"), "v14")
+
+
+def test_shapes_preload_switch_takes_only_known_values(monkeypatch):
+    from api.run_server import real_app
+
+    monkeypatch.setenv("CG_RELEASE", "registration")
+    monkeypatch.setenv("CG_MODELS_DIR", "")
+    monkeypatch.setenv("CG_SHAPES_PRELOAD", "sometimes")
+    with pytest.raises(SystemExit, match="CG_SHAPES_PRELOAD"):
+        real_app(SETTINGS)
+    monkeypatch.setenv("CG_SHAPES_PRELOAD", "block")  # no models: starts, says why in /health, shapes model_missing
+    health = TestClient(real_app(SETTINGS)).get("/health").json()
+    assert health["ok"] is False and health["shapes"]["loaded"] is False and health["shapes"]["error"]
+
+
+def test_stage_folder_holds_only_the_listed_files(tmp_path):
+    sys.path.insert(0, str(ROOT / "deploy" / "cloudrun"))
+    import stage
+
+    models, c = tmp_path / "m", tmp_path / "c"
+    files = {"plant_finder_v1/last.pt": b"pf", "shape_probe_v2/shape_probe.npz": b"probe", "bioclip2/w.safetensors": b"clip",
+             "leaf_box_detector_v14/last.pt": b"leaf", "shape_probe_v2/shape_suggester.json": b"{}",
+             "shape_probe_v2/notes.json": b"{}"}
+    for rel, data in files.items():
+        (models / rel).parent.mkdir(parents=True, exist_ok=True)
+        (models / rel).write_bytes(data)
+    digest = lambda rel: hashlib.sha256(files[rel]).hexdigest()  # noqa: E731
+    entries = [{"role": "plant_finder", "file": "plant_finder_v1/last.pt", "sha256": digest("plant_finder_v1/last.pt")},
+               {"role": "leaf", "file": "leaf_box_detector_v14/last.pt", "sha256": digest("leaf_box_detector_v14/last.pt")},
+               {"role": "shape_probe", "file": "shape_probe_v2/shape_probe.npz", "sha256": digest("shape_probe_v2/shape_probe.npz")},
+               {"role": "shape_embed", "dir": "bioclip2", "files": {"w.safetensors": digest("bioclip2/w.safetensors")}}]
+    (models / "manifest.json").write_text(json.dumps({"models": entries}), encoding="utf-8")
+    for name in stage.C_FILES + ["phone_analysis/measure/secret_like.py", "api.txt"]:
+        (c / name).parent.mkdir(parents=True, exist_ok=True)
+        (c / name).write_text("x", encoding="utf-8")
+    got = stage.stage(c, models, tmp_path / "out")
+    assert not [f for f in got["files"] if "leaf" in f or "notes" in f or "measure/" in f or f.endswith(("api.txt", ".env", ".env.local"))]
+    assert {"models/plant_finder_v1/last.pt", "models/bioclip2/w.safetensors", "models/shape_probe_v2/shape_suggester.json",
+            "app/c/phone_analysis/shape_suggest.py", "app/api/run_server.py", "Dockerfile"} <= set(got["files"])
+    shipped = json.loads((tmp_path / "out/models/manifest.json").read_text(encoding="utf-8"))["models"]
+    assert sorted(e["role"] for e in shipped) == ["plant_finder", "shape_embed", "shape_probe"]
+    entries[0]["sha256"] = "0" * 64
+    (models / "manifest.json").write_text(json.dumps({"models": entries}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="sha256"):
+        stage.stage(c, models, tmp_path / "out2")

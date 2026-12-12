@@ -1,4 +1,5 @@
-"""Real shelf-scan engine (decision D68): canopy v14 finds the plants, leaf v14 counts their leaves.
+"""Real shelf-scan engine (decision D68): the plant finder (SCAN_FINDER, default plant_finder D116; or canopy v14) finds
+the plants; leaf v14 counts their leaves only when SCAN_LEAF_COUNT is on (off in the registration release, D120).
 
 Same request / response shape as ``api/scan_stub.py`` (contract: docs/shelf_scan_contract_draft.md), plus two
 D-side additions: ``grid: {rows, slots}`` in the request and ``leaf_count`` per item in the answer.
@@ -31,6 +32,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
+import re
 import threading
 import time
 import uuid
@@ -38,9 +41,11 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Literal, Optional, Sequence, Tuple
+from urllib.parse import quote
 
 import requests
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, StrictInt
 
@@ -249,16 +254,26 @@ class ModelsMissing(Exception):
     pass
 
 
-def read_manifest(models_dir: Path) -> List[dict]:
-    """The manifest entries, each with its file checked against its sha256. Raises ModelsMissing with a plain reason."""
+def read_manifest(models_dir: Path, roles: Sequence[str] = ("canopy", "leaf")) -> List[dict]:
+    """The manifest entries; the file of each role in ``roles`` is checked against its sha256 (D68).
+
+    Raises ModelsMissing with a plain reason. Only the roles in use are needed, so an image can ship without the others."""
     path = Path(models_dir) / "manifest.json"
     if not path.is_file():
         raise ModelsMissing(f"no manifest.json in CG_MODELS_DIR ({models_dir})")
-    entries = json.loads(path.read_text(encoding="utf-8"))["models"]
-    for role in ("canopy", "leaf"):
-        e = next((m for m in entries if m.get("role") == role), None)
-        if e is None:
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))["models"]
+        if not isinstance(entries, list) or not all(isinstance(m, dict) for m in entries):
+            raise TypeError("models must be a list of objects")
+    except (OSError, ValueError, KeyError, TypeError) as exc:  # said in /health, not a crash at start
+        raise ModelsMissing(f"manifest.json cannot be read: {exc}") from exc
+    for role in roles:
+        found = [m for m in entries if m.get("role") == role]
+        if not found:
             raise ModelsMissing(f"manifest has no {role} model")
+        if len(found) > 1:  # the checked file and the loaded file must be the same one
+            raise ModelsMissing(f"manifest has more than one {role} model")
+        e = found[0]
         f = Path(models_dir) / e["file"]
         if not f.is_file():
             raise ModelsMissing(f"weights missing: {e['file']}")
@@ -273,12 +288,14 @@ class YoloEngine:
     def __init__(self, models_dir: Path, finder: str = "v14", leaf_count: bool = True):
         if finder not in FINDERS:
             raise ModelsMissing(f"SCAN_FINDER must be one of {FINDERS}, not {finder!r}")
-        self.entries = read_manifest(models_dir)
+        self.models_dir = models_dir
+        self.entries = read_manifest(models_dir, roles=())
         self.finder, self.finder_role = finder, ("canopy" if finder == "v14" else "plant_finder")
         wanted = {self.finder_role} | ({"leaf"} if leaf_count else set())
         missing = wanted - {e["role"] for e in self.entries}
         if missing:  # no fallback to another finder: the switch says which one runs
             raise ModelsMissing(f"no manifest entry for {sorted(missing)} (SCAN_FINDER={finder})")
+        read_manifest(models_dir, roles=sorted(wanted))  # files + sha256 of the models this server runs
         import torch
         from ultralytics import YOLO
 
@@ -309,6 +326,7 @@ class YoloEngine:
                 entry = next((e for e in self.entries if e["role"] == role), None)
                 if entry is None:
                     raise ModelsMissing(f"no manifest entry for {role!r}")
+                read_manifest(self.models_dir, roles=[role])  # same sha256 check as the models loaded at start (D68)
                 self.models[role] = self.load(entry)
             canopies = self._run(role, image)
             leaves = [d.box for d in self._run("leaf", image)] if "leaf" in self.models else None
@@ -317,21 +335,32 @@ class YoloEngine:
 
 # ---------------------------------------------------------------- server
 
+SAFE_PART = re.compile(r"[A-Za-z0-9._-]+")  # one segment of a photo path in the bucket
+
+
+def own_photo(photo_path: str, user_id: str):
+    parts = photo_path.split("/")
+    if (parts[0] != user_id or len(parts) < 2
+            or not all(SAFE_PART.fullmatch(p) and p not in (".", "..") for p in parts[1:])):
+        raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
+
+
 def storage_fetcher(settings: AuthSettings) -> Callable[[str, str], bytes]:
     """Read a photo from Storage as the caller (their token, RLS applies)."""
 
     def fetch(path: str, token: str) -> bytes:
         try:
-            r = requests.get(f"{settings.supabase_url}/storage/v1/object/authenticated/{BUCKET}/{path}",
+            r = requests.get(f"{settings.supabase_url}/storage/v1/object/authenticated/{BUCKET}/{quote(path, safe='/')}",
                              headers={"apikey": settings.publishable_key, "Authorization": f"Bearer {token}"},
                              timeout=30, stream=True)
         except requests.RequestException:
             raise HTTPException(status_code=503, detail=MSG_PHOTO_UNREACHABLE)
-        if r.status_code in (400, 401, 403, 404):
-            raise HTTPException(status_code=404, detail=MSG_NO_PHOTO)
-        if r.status_code != 200:
-            raise HTTPException(status_code=503, detail=MSG_PHOTO_UNREACHABLE)
-        data = r.raw.read(MAX_PHOTO_BYTES + 1, decode_content=True)
+        with r:  # stream=True: give the connection back on every path
+            if r.status_code in (400, 401, 403, 404):
+                raise HTTPException(status_code=404, detail=MSG_NO_PHOTO)
+            if r.status_code != 200:
+                raise HTTPException(status_code=503, detail=MSG_PHOTO_UNREACHABLE)
+            data = r.raw.read(MAX_PHOTO_BYTES + 1, decode_content=True)
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(status_code=413, detail=MSG_TOO_BIG)
         return data
@@ -362,21 +391,20 @@ def build_app(settings: AuthSettings, engine=None, engine_error: Optional[str] =
         if release == "registration":
             measure = {"ok": False, "error": "not in the registration release"}
         shape = shapes.describe() if shapes is not None else {"model": None, "loaded": False, "error": "not set up"}
-        if engine is None:
-            return {"ok": False, "engine": "real", "release": release, "error": engine_error or "models not loaded",
-                    "measure": measure, "shapes": shape}
+        if engine is None:  # 503: a start check (Cloud Run startupProbe) keeps the old revision serving
+            return JSONResponse(status_code=503, content={
+                "ok": False, "engine": "real", "release": release, "error": engine_error or "models not loaded",
+                "measure": measure, "shapes": shape})
         return {"ok": True, "engine": "real", "release": release, "models": engine.describe(), "measure": measure,
                 "shapes": shape}
-
-    def own_photo(photo_path: str, user_id: str):
-        if not photo_path.startswith(f"{user_id}/") or ".." in photo_path:
-            raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
 
     @app.post("/v1/scan/{scan_id}/shapes")
     def scan_shapes(scan_id: str, body: ShapeRequest, user_id: str = Depends(require_user),
                     authorization: Optional[str] = Header(default=None)):
         """Shape top-3 for the boxes the owner kept after the count check. Writes nothing."""
         own_photo(body.photo_path, user_id)
+        if not all(math.isfinite(v) for it in body.items for v in it.box):
+            raise HTTPException(status_code=422, detail="box must be four finite numbers")
         if not body.items:
             return {"scan_id": scan_id, "shape_model": None, "shape_status": "ok", "items": []}
         holder = shapes if shapes is not None else Shapes(None)
@@ -424,8 +452,7 @@ def mount_measure(app: FastAPI, require_user, fetch_photo, measurer) -> None:
     def measure(body: MeasureRequest, user_id: str = Depends(require_user),
                 authorization: Optional[str] = Header(default=None)):
         """One plant photo -> the per-plant values (contract: homefarm.C docs/app_api.md §7). Writes nothing."""
-        if not body.photo_path.startswith(f"{user_id}/") or ".." in body.photo_path:
-            raise HTTPException(status_code=403, detail=MSG_FOREIGN_PHOTO)
+        own_photo(body.photo_path, user_id)
         if measurer is None:
             raise HTTPException(status_code=503, detail=MSG_NOT_READY)
         svc = measurer.service

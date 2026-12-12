@@ -5,10 +5,11 @@ import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { Plant, ScanRecord } from "@/lib/scan/contract";
-import { cropLabel, groupInfo, type CropChoice } from "@/lib/scan/crops";
+import { cropLabel, groupInfo, shapeChoice, type CropChoice } from "@/lib/scan/crops";
 import { itemReason, type Choice, type ItemAction, type PlantPatch } from "@/lib/scan/logic";
 import { takenBackNote } from "@/lib/scan/remove-notes";
 import { getRepository } from "@/lib/scan/repository";
+import { useBusy } from "./use-busy";
 import { CropPicker, sameCrop } from "./crop-picker";
 import { BoxThumb, MarkBadge } from "./parts";
 
@@ -38,19 +39,16 @@ export function CheckSheet({
   const queue = rec.items.filter((x) => x.mark === "needs_check").map((x) => x.item_id);
   const [cur, setCur] = useState(startId);
   const [mode, setMode] = useState<null | "link" | "crop" | "place">(null);
-  const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<CropChoice | null>(null);
+  const { busy, problem, setProblem, run } = useBusy();
+  const [picked, setDraft] = useState<CropChoice | null>(null);
   const id = cur && queue.includes(cur) ? cur : queue[0];
   const st = rec.items.find((x) => x.item_id === id);
   const it = rec.scan.items.find((x) => x.item_id === id);
+  // the picker starts on the automatic shape when there is no crop yet: that start can be saved as it is
+  const draft = picked ?? (st?.crop == null && it?.shape_auto ? shapeChoice(it.shape_auto) : null);
 
   async function act(a: ItemAction) {
-    setBusy(true);
-    try {
-      await getRepository().applyOwnerAction(rec.scan_id, id, a);
-    } finally {
-      setBusy(false);
-    }
+    if (!(await run(() => getRepository().applyOwnerAction(rec.scan_id, id, a)))) return; // stays on this item
     setMode(null);
     setDraft(null);
     const rest = queue.filter((x) => x !== id);
@@ -59,6 +57,7 @@ export function CheckSheet({
   }
 
   function later() {
+    setProblem(null);
     setMode(null);
     setDraft(null);
     if (queue.length <= 1) onOpenChange(false);
@@ -95,6 +94,7 @@ export function CheckSheet({
             <p role="status" className="rounded-lg bg-warn-soft px-3 py-2 text-base text-warn">
               {reason.text}
             </p>
+            {problem && <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{problem}</p>}
             {mode === "crop" && (
               <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-base font-semibold" onClick={() => setMode(null)}>
                 <ArrowLeftIcon aria-label="뒤로" className="size-5 shrink-0" />
@@ -192,22 +192,14 @@ export function EditSheet({
     crop: (st ? st.crop : bound?.crop) ?? null,
     status: bound?.plant_status ?? "",
     cultivar: bound?.cultivar_name ?? "",
-    row: st?.row ?? bound?.row ?? null,
-    slot: st?.slot ?? bound?.slot ?? null,
     link: st?.plant_id ?? "",
   };
   const [f, setF] = useState(start);
-  const [busy, setBusy] = useState(false);
+  const { busy, problem, run: attempt } = useBusy();
   const r = getRepository();
 
   async function run(work: () => Promise<void>) {
-    setBusy(true);
-    try {
-      await work();
-      onOpenChange(false);
-    } finally {
-      setBusy(false);
-    }
+    if (await attempt(work)) onOpenChange(false); // a failure keeps the sheet open with what was typed
   }
 
   const save = () =>
@@ -219,8 +211,6 @@ export function EditSheet({
         if (f.status !== start.status) a.push({ kind: "status", value: f.status });
         if (f.name.trim() && f.name !== start.name) a.push({ kind: "name", name: f.name.trim() });
         if (f.cultivar !== start.cultivar) a.push({ kind: "cultivar", value: f.cultivar });
-        if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
-          a.push({ kind: "place", row: f.row, slot: f.slot });
         for (const x of a) await r.applyOwnerAction(rec.scan_id, itemId, x);
       } else if (bound) {
         const patch: PlantPatch = {};
@@ -229,8 +219,6 @@ export function EditSheet({
         if (f.status !== start.status) patch.plant_status = f.status;
         if (f.cultivar !== start.cultivar) patch.cultivar_name = f.cultivar;
         if (Object.keys(patch).length) await r.updatePlant(bound.plant_id, patch);
-        if (f.row != null && f.slot != null && (f.row !== start.row || f.slot !== start.slot))
-          await r.updatePlace(bound.plant_id, f.row, f.slot);
       }
     });
 
@@ -258,7 +246,7 @@ export function EditSheet({
           <h3 className={h3}>기본</h3>
           <label className="block text-sm text-muted-foreground">
             부를 이름
-            <input className={field} value={f.name} placeholder="등록하면 자동으로 붙어요" aria-describedby="name-help" onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input className={field} value={f.name} maxLength={60} placeholder="등록하면 자동으로 붙어요" aria-describedby="name-help" onChange={(e) => setF({ ...f, name: e.target.value })} />
             <span id="name-help" className="mt-1 block">목록과 3D에 보여요</span>
           </label>
           {st && (
@@ -299,6 +287,7 @@ export function EditSheet({
             </div>
           </details>
           <div className="grid gap-2 pb-2">
+            {problem && <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{problem}</p>}
             <Button size="lg" className="h-12 text-base" disabled={busy || !dirty} onClick={save}>
               저장
             </Button>

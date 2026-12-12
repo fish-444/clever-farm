@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArchiveIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { kindOf } from "@/lib/scan/place";
 import { addPhotoThisVisit, photosThisVisit } from "@/lib/scan/photo-session";
+import { prewarm, type Warm } from "@/lib/scan/prewarm";
 import { MAX_POTS, parsePots, scanInto } from "@/lib/scan/logic";
 import { cn } from "@/lib/utils";
 import { getRepository } from "@/lib/scan/repository";
@@ -17,12 +18,16 @@ import { useShelfData } from "./use-shelf-data";
 const FIXTURE_WAIT_MS = 2000;
 
 type Step = "photo" | "analyzing" | "failed";
+const WAKE_NOTE_MS = 3000;
+const noSubscribe = () => () => {};
+const EXAMPLE_PHOTO = "/demo/photos/shelf_example.jpg"; // scripts/sync-demo-assets.mjs
 
 /** 사진 → 분석 중 (cancellable) → result, or the "server not reachable" state (D42). */
 export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: string; simulateFailure: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("photo");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const run = useRef<AbortController | null>(null); // the try "취소" stops
   const failNext = useRef(simulateFailure);
   // The photo of the last try: "분석 다시 시도" analyses the same photo (already saved), not an empty one.
   const lastPhoto = useRef<Blob | null>(null);
@@ -30,13 +35,20 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
   const [pots, setPots] = useState("");
   const badPots = pots.trim() !== "" && parsePots(pots) === null;
   const mode = useRepositoryMode();
+  // Cloud Run sleeps when idle: wake it when this screen opens, once (D127).
+  const warm = useRef<Warm | null>(null);
+  const [waking, setWaking] = useState(false);
+  useEffect(() => {
+    if (mode === "backend" && !warm.current) warm.current = prewarm();
+  }, [mode]);
   const back = `/greenhouses/${greenhouseId}`;
   const { data } = useShelfData(greenhouseId);
   const [picking, setPicking] = useState(false);
   const [hideTip, setHideTip] = useState(false);
   const gh = data?.greenhouse;
   const already = data?.active.length ?? 0;
-  const visit = typeof window === "undefined" ? 0 : photosThisVisit(greenhouseId);
+  // sessionStorage: 0 on the server and in the first client render, then the real count (no hydration mismatch)
+  const visit = useSyncExternalStore(noSubscribe, () => photosThisVisit(greenhouseId), () => 0);
   // D117: a place that already has plants, first photo of this visit -> the owner says what this photo is.
   const rescan = already > 0 && visit === 0;
   const [again, setAgain] = useState<"add" | "replace" | null>(null);
@@ -61,12 +73,24 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
+    run.current?.abort();
   }, []);
 
   function analyze(photo: Blob | null) {
     if (blocked) return;
     lastPhoto.current = photo;
+    setWaking(false);
+    if (mode === "backend") {
+      // Ask again at send time (the server may have gone back to sleep); no answer within WAKE_NOTE_MS = it is starting.
+      const w = prewarm(undefined, undefined, () => setWaking(false));
+      warm.current = w;
+      setTimeout(() => {
+        if (warm.current === w && !w.ready) setWaking(true);
+      }, WAKE_NOTE_MS);
+    }
     setStep("analyzing");
+    const ctl = new AbortController();
+    run.current = ctl;
     timer.current = setTimeout(async () => {
       if (failNext.current) {
         failNext.current = false; // dev demo: only the first try fails
@@ -75,17 +99,30 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
       }
       try {
         const old = rescan && again === "replace" ? (data?.active ?? []).map((p) => p.plant_id) : [];
-        const scanId = await scanInto(getRepository(), greenhouseId, photo, parsePots(pots), old);
+        const { scanId, kept } = await scanInto(getRepository(), greenhouseId, photo, parsePots(pots), old, rescan && again === "add", ctl.signal);
         addPhotoThisVisit(greenhouseId);
-        router.replace(`${back}/scan/${scanId}`);
+        router.replace(`${back}/scan/${scanId}${kept ? `?kept=${kept}` : ""}`);
       } catch {
-        setStep("failed");
+        if (!ctl.signal.aborted) setStep("failed"); // a cancelled try already went back to the photo step
       }
     }, FIXTURE_WAIT_MS);
   }
 
+  // D129: the real app keeps the example button; the example photo goes through the real analysis like a picked one.
+  async function tryExample() {
+    if (mode !== "backend") return analyze(null);
+    try {
+      const r = await fetch(EXAMPLE_PHOTO);
+      if (!r.ok) throw new Error(String(r.status));
+      analyze(await r.blob());
+    } catch {
+      setStep("failed");
+    }
+  }
+
   function cancel() {
     if (timer.current) clearTimeout(timer.current);
+    run.current?.abort();
     setStep("photo");
   }
 
@@ -115,7 +152,7 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
             {!hideTip && visit === 0 && (gh?.photos_per_scan ?? 0) >= 2 && (
               <p className="flex items-start gap-2 rounded-xl bg-info-soft px-3 py-2 text-info">
                 <span className="flex-1">지난번엔 이 장소를 사진 {gh!.photos_per_scan}장으로 나눠 찍었어요.</span>
-                <button type="button" className="min-h-6 text-sm underline" onClick={() => setHideTip(true)}>
+                <button type="button" className="min-h-11 text-sm underline" onClick={() => setHideTip(true)}>
                   닫기
                 </button>
               </p>
@@ -151,7 +188,7 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
                     {k === "add" ? (
                       <span className="flex flex-col">
                         <b className="text-base">새 식물만 더하기</b>
-                        <span className="text-muted-foreground">있는 {already}개는 그대로 두고, 이번에 찾은 식물만 더해요.</span>
+                        <span className="text-muted-foreground">있는 {already}개는 그대로 두고, 이번에 찾은 식물 중 확인한 것만 더해요.</span>
                         {/* D122: nothing matches a new photo to old plants (D106), so this line is the only guard */}
                         <span className="text-warn">이미 등록한 식물을 또 찍으면 두 번 등록돼요.</span>
                       </span>
@@ -192,7 +229,7 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
                 </span>
               </div>
               <p className="text-sm text-info">정면에서 약간 위, 선반 한 칸 전체가 보이게</p>
-              {blocker && <p role="status" className="text-sm font-semibold text-warn">{blocker}</p>}
+              {blocker && <p id="photo-blocker" role="status" className="text-sm font-semibold text-warn">{blocker}</p>}
               <label
                 aria-disabled={blocked || undefined}
                 onClick={showBlocker}
@@ -204,7 +241,8 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
                   accept="image/*"
                   capture="environment"
                   className="sr-only"
-                  disabled={blocked}
+                  aria-disabled={blocked || undefined}
+                  aria-describedby={blocker ? "photo-blocker" : undefined}
                   onChange={(e) => e.target.files?.[0] && analyze(e.target.files[0])}
                 />
               </label>
@@ -214,21 +252,21 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
                 className={cn("flex h-12 items-center justify-center rounded-xl border text-base font-semibold focus-within:ring-3 focus-within:ring-ring/50", blocked ? off : "cursor-pointer bg-card")}
               >
                 앨범에서 고르기
-                <input type="file" accept="image/*" className="sr-only" disabled={blocked} onChange={(e) => e.target.files?.[0] && analyze(e.target.files[0])} />
+                <input type="file" accept="image/*" className="sr-only" aria-disabled={blocked || undefined} aria-describedby={blocker ? "photo-blocker" : undefined} onChange={(e) => e.target.files?.[0] && analyze(e.target.files[0])} />
               </label>
               <Button
                 variant="outline"
                 size="lg"
                 aria-disabled={blocked || undefined}
                 className={cn("h-12 w-full text-base", blocked ? off : "bg-card")}
-                onClick={(e) => (blocked ? showBlocker(e) : analyze(null))}
+                onClick={(e) => (blocked ? showBlocker(e) : tryExample())}
               >
                 예시 사진으로 해 보기
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">
               {mode === "backend"
-                ? "고른 사진은 줄이고 위치 정보를 뺀 뒤 내 계정에 저장돼요. 지금은 시험용 분석이라 어떤 사진을 골라도 예시 결과가 나와요."
+                ? "고른 사진은 줄이고 위치 정보를 뺀 뒤 내 계정에 저장돼요. 예시 사진으로 해 보면 그 결과도 이 장소에 등록돼요."
                 : "지금은 시연 모드예요: 어떤 사진을 골라도 예시 결과가 나와요. 고른 사진은 어디에도 올리지 않아요."}
             </p>
           </>
@@ -237,7 +275,7 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
           <div className="space-y-4 rounded-2xl border bg-card p-6 text-center" role="status" aria-live="polite">
             <div aria-hidden className="mx-auto size-10 animate-spin rounded-full border-4 border-accent border-t-primary" />
             <p className="text-lg font-bold">식물을 찾고 있어요…</p>
-            <p className="text-sm text-muted-foreground">실제 분석은 몇십 초 걸릴 수 있어요.</p>
+            <p className="text-sm text-muted-foreground">{waking ? "분석 서버를 준비하고 있어요. 조금 더 걸릴 수 있어요." : "실제 분석은 몇십 초 걸릴 수 있어요."}</p>
             <Button variant="outline" size="lg" className="h-12 w-full text-base" onClick={cancel}>
               취소
             </Button>
@@ -246,7 +284,7 @@ export function ScanNew({ greenhouseId, simulateFailure }: { greenhouseId: strin
         {step === "failed" && (
           <div className="space-y-3 rounded-2xl border bg-warn-soft p-5" role="alert">
             <p className="text-lg font-bold text-warn">분석 서버에 연결할 수 없어요 — 기록은 저장됩니다</p>
-            <p className="text-sm text-warn">분석 서버(개발 중에는 노트북)가 꺼져 있을 수 있어요. 잠시 뒤 다시 시도해 주세요.</p>
+            <p className="text-sm text-warn">같은 사진으로 다시 시도할 수 있어요. 잠시 후 다시 시도해 주세요.</p>
             <Button size="lg" className="h-12 w-full text-base" onClick={() => analyze(lastPhoto.current)}>
               분석 다시 시도
             </Button>

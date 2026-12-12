@@ -6,6 +6,7 @@ import { ArrowLeftIcon, CheckIcon, CircleAlertIcon, CircleSlashIcon, ScanLineIco
 import { cn } from "@/lib/utils";
 import type { ItemMark, ScanRecord } from "@/lib/scan/contract";
 import { MARK_LABEL } from "@/lib/scan/logic";
+import { useRepositoryMode } from "./demo-banner";
 
 /** Mark as icon + text, never colour alone. */
 export function MarkBadge({ mark, className }: { mark: ItemMark; className?: string }) {
@@ -24,6 +25,18 @@ export function MarkBadge({ mark, className }: { mark: ItemMark; className?: str
       <Icon aria-hidden className="size-3.5" />
       {MARK_LABEL[mark]}
     </span>
+  );
+}
+
+/** An error or not-found page with the top bar, so there is always a way back. */
+export function Gone({ title, text, back, alert }: { title: string; text: string; back: string; alert?: boolean }) {
+  return (
+    <>
+      <TopBar title={title} back={back} />
+      <p role={alert ? "alert" : undefined} className="p-4">
+        {text}
+      </p>
+    </>
   );
 }
 
@@ -69,11 +82,12 @@ export function BoxThumb({ rec, itemId, size = 56 }: { rec: ScanRecord; itemId: 
 
 export function ShelfPhoto({ rec, onPick, hot }: { rec: ScanRecord; onPick?: (itemId: string) => void; /** the box to point at */ hot?: string | null }) {
   const { w, h } = rec.scan.photo_size;
+  const demo = useRepositoryMode() === "fixture"; // D129: demo wording only in the demo
   return (
     <figure className="relative overflow-hidden rounded-2xl bg-black">
       <Image
         src={scanPhotoSrc(rec.scan.photo)}
-        alt="식물장 사진 (예시)"
+        alt={demo ? "식물장 사진 (예시)" : "식물장 사진"}
         width={w}
         height={h}
         unoptimized
@@ -121,7 +135,7 @@ export function ShelfPhoto({ rec, onPick, hot }: { rec: ScanRecord; onPick?: (it
           </button>
         );
       })}
-      <figcaption className="absolute right-2 bottom-2 rounded-md bg-black/65 px-2 text-[13px] text-white">시연용 표시</figcaption>
+      {demo && <figcaption className="absolute right-2 bottom-2 rounded-md bg-black/65 px-2 text-[13px] text-white">시연용 표시</figcaption>}
     </figure>
   );
 }

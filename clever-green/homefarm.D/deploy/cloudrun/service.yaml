@@ -1,0 +1,51 @@
+# Cloud Run service for the registration-release scan server. FILE ONLY: nothing is deployed until the owner runs
+#   gcloud run services replace deploy/cloudrun/service.yaml --region asia-northeast3
+# Fill every <PLACEHOLDER> first. No secrets here: the two Supabase values are the public URL and publishable key.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: clever-green-scan            # <SERVICE_NAME> placeholder
+  annotations:
+    run.googleapis.com/ingress: all  # public URL; the server checks the user's Supabase token itself (D55)
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"      # scale to zero (owner, 2026-12-09)
+        autoscaling.knative.dev/maxScale: "2"      # placeholder - owner decides
+        run.googleapis.com/cpu-throttling: "true"  # CPU only while a request (or a start) runs
+        run.googleapis.com/startup-cpu-boost: "true"  # placeholder - 4 vCPU while starting; billed for it. Owner decides
+    spec:
+      containerConcurrency: 1   # one photo at a time (the engine holds a lock; two scans would double the memory)
+      timeoutSeconds: 300
+      containers:
+        - image: asia-northeast3-docker.pkg.dev/<PROJECT_ID>/<REPOSITORY>/clever-green-scan:<TAG>
+          ports:
+            - containerPort: 8080
+          resources:
+            limits:
+              cpu: "2"
+              memory: 4Gi       # placeholder - the laptop peak was 3.8 GB; measure in the container before choosing
+          env:
+            - name: SUPABASE_URL
+              value: <PROD_SUPABASE_URL>
+            - name: SUPABASE_PUBLISHABLE_KEY
+              value: <PROD_SUPABASE_PUBLISHABLE_KEY>
+            - name: CG_ALLOWED_ORIGINS
+              value: <PROD_WEB_ORIGIN>          # e.g. https://<web domain> - no trailing slash
+            - name: SCAN_FINDER
+              value: plant_finder
+            - name: CG_MODELS_DIR
+              value: /models
+          # The port opens only after the models are loaded and checked (CG_SHAPES_PRELOAD=block: sha256 of ~1.7 GB
+          # and one BioCLIP 2 pass), so the start check gets up to 10 minutes (60 x 10 s) instead of the default.
+          # Placeholder until the start time is measured on the first test deploy. HTTP, not TCP: /health answers 503
+          # when the plant finder did not load, so a broken revision never takes traffic (D129 survey #12).
+          # No liveness probe on purpose.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60

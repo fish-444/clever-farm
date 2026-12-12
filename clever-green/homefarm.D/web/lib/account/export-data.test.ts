@@ -29,6 +29,7 @@ function fake(rows: Record<string, unknown[]>, files: Record<string, string | nu
             return { data: (rows[table] ?? []).slice(a, b + 1), error: null };
           },
         }),
+        then: (ok: (v: unknown) => unknown) => ok({ data: rows[table] ?? [], error: null }), // profiles: one row, no paging
       }),
     }),
   } as unknown as SupabaseClient;
@@ -46,8 +47,10 @@ describe("export", () => {
     const { client } = fake({
       plants: [{ id: "p1", deleted_at: null }, { id: "p2", deleted_at: "2026-12-06T00:00:00Z" }],
       photos: [{ id: "f1", storage_path: "u/gh/2026-12/a.jpg" }],
+      profiles: [{ nickname: "농부" }],
     });
     const out = await exportMyData(client, new Date("2026-12-06T01:00:00Z"));
+    expect(out.tables.profiles).toEqual([{ nickname: "농부" }]);
     expect(out).toMatchObject({ kind: "clever-green-export", version: 1, exported_at: "2026-12-06T01:00:00.000Z", photo_paths: ["u/gh/2026-12/a.jpg"] });
     expect(out.counts).toMatchObject({ plants: 2, photos: 1, workbenches: 0, corrections: 0 });
     expect(out.tables.plants[1]).toMatchObject({ deleted_at: "2026-12-06T00:00:00Z" });

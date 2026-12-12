@@ -53,7 +53,7 @@ export function PlaceSheet({
   onPick?: (id: string) => void;
   current?: string;
 }) {
-  const [places, setPlaces] = useState<{ g: Greenhouse; n: number }[] | null>(null);
+  const [places, setPlaces] = useState<{ g: Greenhouse; n: number }[] | null | "failed">(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   // Picker rows are radios that pick on a tap, so the arrow keys only move the focus (Enter / Space picks).
@@ -68,15 +68,21 @@ export function PlaceSheet({
   }
 
   useEffect(() => {
+    if (!open) return; // the sheet sits closed on every place screen: read only when it opens
     const repo = getRepository();
+    let live = true;
     const load = () =>
       repo
         .listGreenhouses()
         .then((all) => Promise.all(all.filter((g) => !g.archived_at).map(async (g) => ({ g, n: (await repo.listPlants(g.id)).active.length }))))
-        .then(setPlaces, () => setPlaces([]));
+        .then((p) => live && setPlaces(p), () => live && setPlaces("failed"));
     load();
-    return repo.subscribe(load);
-  }, []);
+    const off = repo.subscribe(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, [open]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -87,8 +93,9 @@ export function PlaceSheet({
         </SheetHeader>
         <div className="space-y-3 px-4">
           {places === null && <p className="text-muted-foreground">불러오는 중…</p>}
+          {places === "failed" && <p role="alert" className="rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">장소를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</p>}
           <ul role={onPick ? "radiogroup" : undefined} aria-label={onPick ? "장소" : undefined} onKeyDown={arrows} className="rounded-2xl border bg-card px-2">
-            {places?.map(({ g, n }) => (
+            {places !== "failed" && places?.map(({ g, n }) => (
               <li key={g.id} className="border-b last:border-b-0">
                 <div className="flex items-center gap-1">
                   <button

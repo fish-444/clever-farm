@@ -22,7 +22,10 @@ from api.scan_engine import MSG_NOT_READY, build_app  # noqa: E402
 from api.scan_stub import MSG_FOREIGN_PHOTO  # noqa: E402
 from api.supabase_auth import AuthSettings  # noqa: E402
 
-colour_post, photo, service, v14 = measure_route._import_shared()
+try:
+    colour_post, photo, service, v14 = measure_route._import_shared()
+except ImportError as exc:  # homefarm.C not next to D and HOMEFARM_C_PATH not set: skip, do not break collection
+    pytest.skip(f"homefarm.C measure code not found: {exc}", allow_module_level=True)
 
 USER = "11111111-2222-3333-4444-555555555555"
 SETTINGS = AuthSettings(supabase_url="https://example.supabase.co", publishable_key="k", allowed_origins=[])

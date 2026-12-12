@@ -53,6 +53,10 @@ export async function restoreFromZip(
 
   const { data, error } = await supabase.rpc("import_my_data", { p_tables: tables });
   if (error) {
+    if (error.code === "23505" && error.message === "place_name_taken") {
+      // D129: stop and say which name, nothing restored
+      throw new RestoreError(`같은 이름의 장소가 있어요: ${error.details}. 이름을 바꾼 뒤 다시 복원해 주세요.`);
+    }
     if (error.code === "42501" || error.code === "23503") {
       throw new RestoreError("이 파일에는 다른 계정의 데이터가 들어 있어서 하나도 되살리지 않았어요. 내 계정에서 받은 파일인지 확인해 주세요.");
     }

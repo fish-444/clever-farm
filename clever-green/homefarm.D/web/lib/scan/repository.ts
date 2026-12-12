@@ -36,14 +36,15 @@ export interface ShelfScanRepository {
   getScan(scanId: string): Promise<ScanRecord | null>;
   /** Sends the photo for analysis and registers the auto items. Returns the new scan id.
    *  `expectedPots`: the owner's typed "pots in this photo" (D99), null = not given. */
-  startScan(greenhouseId: string, photo: Blob | null, expectedPots?: number | null): Promise<string>;
+  /** `signal`: "취소" — once aborted, nothing is saved (the analysis may still finish on the server). */
+  startScan(greenhouseId: string, photo: Blob | null, expectedPots?: number | null, hold?: boolean, signal?: AbortSignal): Promise<string>;
   applyOwnerAction(scanId: string, itemId: string, action: ItemAction): Promise<void>;
   resolveMissing(scanId: string, plantId: string, action: MissingAction): Promise<void>;
   canUndo(scanId: string): Promise<boolean>;
-  undoLatestScan(greenhouseId: string): Promise<void>;
+  /** Only the scan the owner saw (D129): if another device scanned since, canUndo refuses. */
+  undoScan(scanId: string): Promise<void>;
   archivePlant(plantId: string, reason: string): Promise<void>;
   restorePlant(plantId: string): Promise<void>;
-  updatePlace(plantId: string, row: number, slot: number): Promise<void>;
   /** D107: move active plants to another place. Returns the places they came from (for 되돌리기). */
   movePlants(plantIds: string[], toGreenhouseId: string): Promise<{ from: string[] }>;
   updatePlant(plantId: string, patch: PlantPatch): Promise<void>;

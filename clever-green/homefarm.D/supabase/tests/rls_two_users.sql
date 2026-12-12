@@ -13,6 +13,8 @@ declare
   g2 uuid := gen_random_uuid();
   n  integer; m integer; k integer;
   t  text;
+  tabs text[] := array['profiles', 'workbenches', 'plants', 'water_logs', 'scans', 'photos', 'leaves', 'observations',
+                   'day_comments', 'care_logs', 'analysis_inputs', 'stock_items', 'corrections'];
   res text := '';
   claims_a text;
   claims_b text;
@@ -350,16 +352,23 @@ begin
     res := res || format('21 deleting a plant keeps its photo row (plant_id -> NULL): %s%s', case when n = 1 then 'PASS' else 'FAIL' end, E'\n');
 
     insert into public.plants (user_id, workbench_id, name) values (a, wa, 'A plant 2');
+    k := 0;
+    foreach t in array tabs loop
+      execute format('select %s + (select count(*) from public.%I where user_id = %L)', k, t, b) into k;
+    end loop;
     delete from auth.users where id = a;
     n := 0;
-    foreach t in array array['profiles', 'workbenches', 'plants', 'water_logs', 'scans', 'photos', 'leaves', 'observations',
-                             'day_comments', 'care_logs', 'analysis_inputs', 'stock_items', 'corrections'] loop
+    foreach t in array tabs loop
       execute format('select %s + (select count(*) from public.%I where user_id = %L)', n, t, a) into n;
     end loop;
     res := res || format('22 deleting account A removes all of A''s rows in 13 tables: %s%s', case when n = 0 then 'PASS' else 'FAIL (' || n || ')' end, E'\n');
 
     select count(*) into n from public.workbenches where user_id = b;
-    res := res || format('23 B''s rows are untouched (its bench and the one it imported in 46): %s%s', case when n = 2 then 'PASS' else 'FAIL' end, E'\n');
+    m := 0;
+    foreach t in array tabs loop
+      execute format('select %s + (select count(*) from public.%I where user_id = %L)', m, t, b) into m;
+    end loop;
+    res := res || format('23 B''s rows are untouched in all 13 tables (incl. its bench and the one it imported in 46): %s%s', case when n = 2 and m = k and k > 0 then 'PASS' else 'FAIL (' || k || ' -> ' || m || ')' end, E'\n');
 
     raise exception 'ROLLBACK_TEST_DATA';
   exception when others then

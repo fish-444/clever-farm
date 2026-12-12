@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run --exclude \"**/*.test.mjs\" && node --test \"lib/account/*.test.mjs\""
+    "test": "vitest run && node --test \"lib/account/*.test.mjs\""
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

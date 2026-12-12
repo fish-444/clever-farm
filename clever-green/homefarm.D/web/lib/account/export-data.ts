@@ -56,6 +56,10 @@ export function buildExport(tables: Record<string, Row[]>, at: string): ExportFi
 export async function exportMyData(supabase: SupabaseClient, now: Date = new Date()): Promise<ExportFile> {
   const tables: Record<string, Row[]> = {};
   for (const t of EXPORT_TABLES) tables[t] = await readAll(supabase, t);
+  // the nickname row too (one row, keyed by user_id, not restored: sign-up makes it)
+  const prof = await supabase.from("profiles").select("nickname,created_at,updated_at");
+  if (prof.error) throw new Error("profiles could not be read");
+  tables.profiles = prof.data as Row[];
   return buildExport(tables, now.toISOString());
 }
 
